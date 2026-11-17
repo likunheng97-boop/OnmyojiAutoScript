@@ -323,6 +323,9 @@ class ScriptTask(GeneralBattle, GeneralInvite, GeneralBuff, GeneralRoom, GameUi,
 
     def run_leader(self):
         logger.info('Start run leader')
+        # 启动印章：用来确认本次加载的是不是带「队长结算层清理」的版本。
+        # 日志里看到这一行 = run_leader 循环里那句 _clear_settle_layer() 已在生效。
+        logger.info('[SETTLE-GUARD] 队长分支结算层清理已启用 (build 2026-11-18)')
         self.ui_get_current_page()
         self.ui_goto(page_soul_zones)
         self.orochi_enter()
@@ -357,10 +360,23 @@ class ScriptTask(GeneralBattle, GeneralInvite, GeneralBuff, GeneralRoom, GameUi,
         # 接着原来的计数继续刷；连续重建 max_rebuild 次仍失败才放弃本轮。
         rebuild_count = 0
         max_rebuild = 4
+        # 结算层连续点击次数（_clear_settle_layer 用），每轮开始时清零
+        self._settle_try = 0
         # 这个时候我已经进入房间了哦
         while 1:
             self.screenshot()
             self._save_round_count()
+
+            # 结算层清理（模板 8ms）：打完一局如果停在掉落/结算展示页（I_REWARD 命中），
+            # 下面所有分支都不会命中 —— is_in_room() 为假，而 _is_page_main() 又会因为
+            # 「结算层压在上面」返回假，于是进不了 room_lost、也不会重建房间，只剩一句
+            # `continue` 空转：一次点击都没有、一行日志都不打，5 分钟后被
+            # GameStuckError: Wait too long 强杀游戏重启（实测 2026-11-18 00:46:44 卡住，
+            # 00:51:31 强杀，期间日志完全静默）。
+            # run_member 早就有这一步（第 490 行），队长分支一直漏着。
+            if self._clear_settle_layer():
+                continue
+
             # 无论胜利与否, 都会出现是否邀请一次队友
             # 区别在于，失败的话不会出现那个勾选默认邀请的框
             if self.check_and_invite(self.config.orochi.invite_config.default_invite):
@@ -1110,7 +1126,11 @@ class ScriptTask(GeneralBattle, GeneralInvite, GeneralBuff, GeneralRoom, GameUi,
                 # 先花 8ms 用「探索」标签确认是不是已经回庭院了（纯模板匹配，不跑 OCR）。
                 # 庭院是最常见的卡死现场，命中就直接交还控制权，省掉下面两次 OCR
                 # （_settle_advance_keyword + _is_page_main 合计 0.36s/轮）。
-                if self._is_page_main_by_bottombar():
+                # ⚠️ 必须排除结算层：胜利/失败的掉落展示是半透明层压在庭院之上，结算动画
+                # 刚出现的那一两秒下层底栏会露出来，这里的快判会误命中并「放弃本局」，
+                # 把控制权丢回上层 —— 而上层（run_leader）不认结算层，就变成空转等看门狗
+                # （实测 2026-11-18 00:46:44：本行误判 → 00:51:31 GameStuckError）。
+                if self._is_page_main_by_bottombar() and not self._is_settle_layer():
                     logger.warning('Battle is over, game already back to main page '
                                    '(team dissolved by leader?), give up this round '
                                    'and let the member loop handle invitations')
