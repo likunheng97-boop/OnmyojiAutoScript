@@ -3,6 +3,7 @@
 # github https://github.com/runhey
 import time
 import re
+import random
 from cached_property import cached_property
 
 from tasks.base_task import BaseTask
@@ -551,6 +552,16 @@ class ScriptTask(GeneralBattle, GameUi, SwitchSoul, RealmRaidAssets):
             if self.appear_then_click(self.I_FRESH_ENSURE, interval=1):
                 continue
 
+    def _random_click_in(self, x: int, y: int, w: int, h: int, control_name: str = 'random_click'):
+        """
+        在 (x, y, w, h) 矩形内随机取点点击。
+
+        风控：固定像素的重复点击（每场都精确落在同一个坐标上）是最容易被判定为脚本的
+        行为特征。所有「清弹窗 / 点空白处」都必须走随机坐标，而不是写出死的 device.click。
+        """
+        self.device.click(x=random.randint(x, x + w), y=random.randint(y, y + h),
+                          control_name=control_name)
+
     def fire(self, order: int):
         """
         挑战
@@ -559,38 +570,42 @@ class ScriptTask(GeneralBattle, GameUi, SwitchSoul, RealmRaidAssets):
         """
         retry_clean = 0
         while not self.appear(self.I_RR_PERSON):
-            if retry_clean > 20:
-                logger.warning("Stuck too long, try force quit or random click")
-            
+            if retry_clean >= 20:
+                # 原版这里只打日志不退出：标题一直认不出来时会无限「每 1.5 秒点同一固定坐标」，
+                # 既是卡死，也是最典型的脚本特征。到上限就放弃这次，交回上层重新判断。
+                logger.warning(f"Title still not found after {retry_clean} retries, abort this fire")
+                return
+
             logger.info("Title not found! Checking for popups or rewards...")
-            
+
             # 如果看到了“刷新确认”弹窗 (I_FRESH_ENSURE 是右边的确定)
             if self.appear(self.I_FRESH_ENSURE):
                 logger.info("Refresh popup detected! Clicking CANCEL (Red Button).")
-                # 点击“取消”按钮的坐标 (基于1280x720分辨率)
-                self.device.click(x=530, y=460) 
-                time.sleep(1.5)
+                # 取消按钮区域（原固定点 530,460），区域内随机点击
+                self._random_click_in(515, 445, 30, 30, control_name='fresh_cancel')
+                time.sleep(random.uniform(1.0, 1.6))
                 self.screenshot()
                 continue
 
-            # 点击屏幕正上方 (640, 50)，而不是右下角，避免误触"刷新"按钮
+            # 点击屏幕正上方安全区（原固定点 640,50），避免误触右下角"刷新"按钮；
+            # 改为安全区内随机点，不再每次精确落在同一像素上。
             logger.info("Clicking safe area to clear rewards...")
-            self.device.click(x=640, y=50)  
-            time.sleep(1.5)
+            self._random_click_in(610, 32, 60, 38, control_name='clear_reward')
+            time.sleep(random.uniform(1.2, 2.0))
             self.screenshot()
             retry_clean += 1
-        
+
         click = self.partition[order - 1]
-        
+
         # 进攻循环
         while 1:
             self.screenshot()
-            
+
             # 双重保险：如果在进攻阶段又弹出了窗口，也把它关掉
             if self.appear(self.I_FRESH_ENSURE):
                 logger.info("Refresh popup blocking attack! Clicking CANCEL.")
-                self.device.click(x=530, y=460) # 点取消
-                time.sleep(1.0)
+                self._random_click_in(515, 445, 30, 30, control_name='fresh_cancel')
+                time.sleep(random.uniform(0.8, 1.4))
                 continue
 
             if not self.appear(self.I_RR_PERSON, threshold=0.8):
@@ -602,7 +617,7 @@ class ScriptTask(GeneralBattle, GameUi, SwitchSoul, RealmRaidAssets):
                 continue
             if self.click(click, interval=1.8):
                 continue
-                
+
         logger.info(f'Click fire {order} success')
 
     @cached_property
