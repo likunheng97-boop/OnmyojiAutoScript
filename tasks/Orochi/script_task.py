@@ -256,7 +256,12 @@ class ScriptTask(GeneralBattle, GeneralInvite, GeneralBuff, GeneralRoom, GameUi,
         """
         pos = self.list_find(self.L_LAYER_LIST, layer)
         if pos:
-            self.device.click(x=pos[0], y=pos[1])
+            # pos 是 OCR 文字框中心，同层每次几乎落在同一像素，直接点它是固定坐标点击。
+            # 列表项单元格约 78x87（见 assets.L_LAYER_LIST），在中心 ±18px 内随机取点。
+            x = pos[0] + random.randint(-18, 18)
+            y = pos[1] + random.randint(-18, 18)
+            logger.info(f'Click layer {layer} at ({x}, {y}) [anchor center {pos}]')
+            self.device.click(x=x, y=y, control_name='layer_select')
             return True
 
     def check_lock(self, lock: bool = True) -> bool:
@@ -831,7 +836,7 @@ class ScriptTask(GeneralBattle, GeneralInvite, GeneralBuff, GeneralRoom, GameUi,
         self._settle_try = try_count + 1
         logger.info(f'结算层压在画面上，点击推进 ({self._settle_try}/20)')
         self.click(C_CLICK_TO_CONTINUE)
-        sleep(1.2)
+        sleep(random.uniform(1.0, 1.8))
         # self.click() 内部会走 stuck_record_clear()，把 300 秒的长等待降级成 60 秒，
         # 这里补回来（与 battle_wait 未知界面兜底里的处理一致）
         self.device.stuck_record_add('BATTLE_STATUS_S')
@@ -972,7 +977,7 @@ class ScriptTask(GeneralBattle, GeneralInvite, GeneralBuff, GeneralRoom, GameUi,
                 logger.warning(f'本局已打 {int(battle_elapsed)} 秒仍未结束，点一下屏幕尝试推进'
                                f'（{battle_advance_try}/3）')
                 self.click(C_CLICK_TO_CONTINUE)
-                sleep(2)
+                sleep(random.uniform(1.8, 2.6))
                 continue
             if self.appear(self.I_GI_SURE) and self.appear(self.I_GI_CANCEL):
                 idle_round = 0
@@ -990,14 +995,14 @@ class ScriptTask(GeneralBattle, GeneralInvite, GeneralBuff, GeneralRoom, GameUi,
                         logger.warning('Continue-battle dialog keeps showing, click cancel and '
                                        'give up this round')
                         self.appear_then_click(self.I_GI_CANCEL, interval=0)
-                        sleep(1.5)
+                        sleep(random.uniform(1.2, 1.9))
                         return False
                     logger.info(f'Battle failed, click confirm to continue with teammates '
                                 f'({fail_invite_try}/6)')
                     # 用 interval=0 + 显式 sleep 控制节奏：interval 的语义是「距上次点击是否满 N 秒」，
                     # 拿它当节流会让 12 秒的等待窗口被几次快速循环吃光（见 battle_wait 里贪吃鬼那段注释）
                     self.appear_then_click(self.I_GI_SURE, interval=0)
-                    sleep(2)
+                    sleep(random.uniform(1.7, 2.5))
                     continue
             # 弹窗消失（继续成功 / 本来就没失败）就把重试计数清零，
             # 这样下一场再失败时是新的 6 次配额
@@ -1022,7 +1027,7 @@ class ScriptTask(GeneralBattle, GeneralInvite, GeneralBuff, GeneralRoom, GameUi,
                 # 连续几局撞上就把重试次数烧光，看起来像「卡在结算界面」。
                 # 等动画播完再点，正常 2~3 次空白就能推进。
                 logger.info('Greedy ghost detected, wait 2s for settlement animation')
-                sleep(2)
+                sleep(random.uniform(1.8, 2.5))
                 # 结算界面点空白就能推进，但**不能点到中间的掉落物**：
                 # 点了会弹「获取途径」详情，界面就卡在这一层。
                 # 原来 random.choice([C_REWARD_1, C_REWARD_2, C_REWARD_3]) 里
@@ -1047,7 +1052,8 @@ class ScriptTask(GeneralBattle, GeneralInvite, GeneralBuff, GeneralRoom, GameUi,
                     # ScriptTask 的 MRO 里**没有** sleep 方法（base_task 也只 import 了函数），
                     # 写成 self.sleep() 会直接 AttributeError 把整个任务进程打挂
                     # （log/error/1793025858372 + 1793025858640，22:44:17 两台实例同时崩）。
-                    sleep(wait)
+                    # 等待加随机抖动：原来固定 1.3s 一档，机械节奏明显。
+                    sleep(wait * random.uniform(0.85, 1.30))
 
                 miss = 0
                 fix_try = 0
@@ -1074,7 +1080,7 @@ class ScriptTask(GeneralBattle, GeneralInvite, GeneralBuff, GeneralRoom, GameUi,
                             self.C_END_1_1, self.C_END_1_2, self.C_END_1_3,
                             self.C_END_1_4, self.C_END_1_5, self.C_END_1_6,
                         ]))
-                        sleep(1.5)
+                        sleep(random.uniform(1.2, 1.9))
                         continue
                     miss += 1
                     if miss > 20:
@@ -1087,7 +1093,7 @@ class ScriptTask(GeneralBattle, GeneralInvite, GeneralBuff, GeneralRoom, GameUi,
                                        '点贪吃鬼图标做最后一搏')
                         for _ in range(3):
                             self.appear_then_click(self.I_GREED_GHOST, interval=1)
-                            sleep(0.8)
+                            sleep(random.uniform(0.7, 1.1))
                         return True
                     _click_blank(1.3)
                 return True
@@ -1098,11 +1104,13 @@ class ScriptTask(GeneralBattle, GeneralInvite, GeneralBuff, GeneralRoom, GameUi,
                 appear_greed_ghost = self.appear(self.I_GREED_GHOST)
                 while 1:
                     self.screenshot()
-                    action_click = random.choice([self.C_REWARD_1, self.C_REWARD_2, self.C_REWARD_3])
-                    if self.appear_then_click(self.I_REWARD, action=action_click, interval=1.5):
-                        continue
                     if not self.appear(self.I_REWARD):
                         break
+                    # 原来用 appear_then_click(..., interval=1.5)：节流是固定的 1.5 秒，
+                    # 结算层停留多久就按 1.5 秒等间隔点多久。改成显式点击 + 随机等待。
+                    action_click = random.choice([self.C_REWARD_1, self.C_REWARD_2, self.C_REWARD_3])
+                    self.click(action_click)
+                    sleep(random.uniform(1.1, 1.9))
                 return True
 
             if self.appear(self.I_FALSE):
@@ -1145,7 +1153,7 @@ class ScriptTask(GeneralBattle, GeneralInvite, GeneralBuff, GeneralRoom, GameUi,
                         return False
                     logger.info(f'卡在「{keyword}」界面，主动点击推进 ({advance_try}/10)')
                     self.click(C_CLICK_TO_CONTINUE)
-                    sleep(1.5)
+                    sleep(random.uniform(1.2, 1.9))
                     # self.click() 内部会 stuck_record_clear()，把 300 秒的长等待
                     # 降级成 60 秒，这里补回来
                     self.device.stuck_record_add('BATTLE_STATUS_S')
