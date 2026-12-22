@@ -19,6 +19,11 @@ from tasks.Component.GeneralBattle.battle_wait import BattleWait
 
 from module.logger import logger
 
+# 退四（exit_four）每点完退出确认后，退回突破列表需要过场/结算收起；
+# 立刻让上层 fire() 去认列表锚点（I_RR_PERSON）会认不到，进而触发兜底
+# 「点安全区清奖励」的重复点击。这里留 5 秒等画面稳定，再交给上层判断。
+EXIT_FOUR_LIST_WAIT = 5.0
+
 
 class GeneralBattle(BattleWait, GeneralBuff):
     """
@@ -129,6 +134,11 @@ class GeneralBattle(BattleWait, GeneralBuff):
             if not self.appear(self.I_FALSE):
                 break
         logger.info(f"Click {self.I_FALSE.name}")
+
+        if exit_four:
+            # 退四专用：退出确认点完后等列表过场结束，再让上层开始认锚点/点击
+            logger.info(f"Exit four: wait {EXIT_FOUR_LIST_WAIT:.1f}s before checking list anchor")
+            sleep(EXIT_FOUR_LIST_WAIT)
 
         return True
 
