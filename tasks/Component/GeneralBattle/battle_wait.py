@@ -1151,7 +1151,8 @@ class BattleWait(BaseTask, GeneralBattleAssets):
             state.click_stage_2 = PerBattleSuccess.reward_exclude_click(self, pri.options.excludes_2, name='reward_exclude_click_2')
 
         if self.appear_then_click(self.I_WIN, interval=0.8):
-            self.click(state.click_stage_1)
+            # 只点一次：原实现点完 I_WIN 后 0.13s 立刻再点一次 click_stage_1
+            # （reward_exclude_click_1），固定「胜利后双连击」是明显脚本特征。
             return HookSignal.CONTINUE
         appear_ghost, appear_reward, appear_gold, appear_skin = (
             self.appear(self.I_GREED_GHOST),
