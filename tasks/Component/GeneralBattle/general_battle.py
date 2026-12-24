@@ -225,12 +225,14 @@ class GeneralBattle(BattleWait, GeneralBuff):
         while 1:
             self.screenshot()
             if win:
-                # 点击赢了
-                action_click = random.choice([self.C_WIN_1, self.C_WIN_2, self.C_WIN_3])
-                if self.appear_then_click(self.I_WIN, action=action_click, interval=0.5):
-                    continue
+                # 2026-12-24 契灵日志：GB_WIN 连续成对出现 0.51~0.54s 一档，
+                # 是 appear_then_click(I_WIN, interval=0.5) 的固定节流在做节拍。
+                # 改成显式点击 + 随机等待，和其余点击保持一致。
                 if not self.appear(self.I_WIN):
                     break
+                action_click = random.choice([self.C_WIN_1, self.C_WIN_2, self.C_WIN_3])
+                self.click(action_click)
+                sleep(random.uniform(0.5, 1.0))
             else:
                 # 如果失败且 点击失败后
                 if self.appear_then_click(self.I_FALSE, threshold=0.6):
@@ -247,17 +249,16 @@ class GeneralBattle(BattleWait, GeneralBuff):
         while 1:
             self.screenshot()
             # 如果出现领奖励
-            action_click = random.choice([self.C_REWARD_1, self.C_REWARD_2, self.C_REWARD_3])
-            if (self.appear_then_click(self.I_REWARD, action=action_click, interval=1.5) or
-                self.appear_then_click(self.I_REWARD_GOLD, action=action_click, interval=1.5)#  or
-                # self.appear_then_click(self.I_REWARD_STATISTICS, action=action_click, interval=1.5) or
-                # self.appear_then_click(self.I_REWARD_PURPLE_SNAKE_SKIN, action=action_click, interval=1.5) or
-                # self.appear_then_click(self.I_REWARD_GOLD_SNAKE_SKIN, action=action_click, interval=1.5) or
-                # self.appear_then_click(self.I_REWARD_EXP_SOUL_4, action=action_click, interval=1.5) or
-                # self.appear_then_click(self.I_REWARD_SOUL_5, action=action_click, interval=1.5) or
-                # self.appear_then_click(self.I_REWARD_SOUL_6, action=action_click, interval=1.5)
-                ):
+            # 2026-12-24 契灵日志：GB_REWARD 118 次里 53 次间隔精确 1.50s 一档，
+            # 来源是这里的 appear_then_click(..., interval=1.5) 固定节流。
+            # 改成显式点击（随机区域）+ 随机等待。
+            if self.appear(self.I_REWARD) or self.appear(self.I_REWARD_GOLD):
+                action_click = random.choice([self.C_REWARD_1, self.C_REWARD_2, self.C_REWARD_3])
+                self.click(action_click)
+                sleep(random.uniform(1.1, 1.9))
                 continue
+            # 其余奖励模板（STATISTICS/PURPLE_SNAKE_SKIN/GOLD_SNAKE_SKIN/EXP_SOUL_4/
+            # SOUL_5/SOUL_6）的 interval=1.5 分支保持注释状态，未启用。
             if self._hook_special_reward():
                 continue
             if (not self.appear(self.I_REWARD) and
