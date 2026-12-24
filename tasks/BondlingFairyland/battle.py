@@ -2,6 +2,7 @@
 # @author runhey
 # github https://github.com/runhey
 from datetime import timedelta, datetime
+from time import sleep
 
 import random
 
@@ -73,28 +74,42 @@ class BondlingBattle(GeneralBattle, BondlingFairylandAssets):
             if cap_cnt >= max_cap:
                 cap_again = False
             self.screenshot()
-            # 如果捕获成功
-            if self.appear_then_click(self.I_CAP_SUCCESS, action=self.C_CAP_SUCCESS,  interval=1):
+            # ⚠️ 下面这些 appear 检查共用同一张截图（self.appear 不会再截图）。
+            # 原实现是多个独立 if 顺序执行，同一帧里能点出两下：日志 180+ 对
+            # BATTLE_FAIL_ABANDON -> 0.13~0.15s -> BATTLE_FAIL（同屏两个模板都命中）。
+            # 现在每个分支点完就随机等一段并 continue，保证一次截图只做一个动作。
+            # 如果出现捕获成功
+            if self.appear_then_click(self.I_CAP_SUCCESS, action=self.C_CAP_SUCCESS):
                 win = True
+                sleep(random.uniform(0.5, 1.0))
+                continue
             # 连续结契捕获失败
-            if self.appear_then_click(self.I_CAP_FAILURE, action=self.C_CAP_SUCCESS, interval=1):
+            if self.appear_then_click(self.I_CAP_FAILURE, action=self.C_CAP_SUCCESS):
                 win = False
+                sleep(random.uniform(0.5, 1.0))
+                continue
             # 非连续结契且单次抓捕失败
-            if not cap_again and self.appear_then_click(self.I_BATTLE_FAIL_ABANDON, interval=1):
+            if not cap_again and self.appear_then_click(self.I_BATTLE_FAIL_ABANDON):
                 win = False
+                sleep(random.uniform(0.6, 1.2))
+                continue
             # 连续结契则继续结契
-            if cap_again and self.appear_then_click(self.I_CAP_AGAIN, interval=1):
+            if cap_again and self.appear_then_click(self.I_CAP_AGAIN):
                 self.device.click_record_clear()  # 需要10次结契因此清空点击记录
                 cap_cnt += 1
+                sleep(random.uniform(0.5, 1.0))
                 continue
             # 如果领奖励
             if self.appear(self.I_REWARD, threshold=0.6):
                 break
             if self.appear_then_click(self.I_WIN, threshold=0.6):
+                sleep(random.uniform(0.6, 1.2))
                 continue
-            if self.appear_then_click(self.I_BATTLE_SUCCESS, threshold=0.6, interval=1):
+            if self.appear_then_click(self.I_BATTLE_SUCCESS, threshold=0.6):
+                sleep(random.uniform(0.5, 1.0))
                 continue
-            if self.appear_then_click(self.I_BATTLE_FAIL, threshold=0.6, interval=1):
+            if self.appear_then_click(self.I_BATTLE_FAIL, threshold=0.6):
+                sleep(random.uniform(0.5, 1.0))
                 continue
             # 如果开启战斗过程随机滑动
             if random_click_swipt_enable:
@@ -108,16 +123,26 @@ class BondlingBattle(GeneralBattle, BondlingFairylandAssets):
         while 1:
             self.screenshot()
             # 如果出现领奖励
-            action_click = random.choice([self.C_REWARD_1, self.C_REWARD_2, self.C_REWARD_3])
-            if self.appear_then_click(self.I_REWARD, action=action_click, interval=1.5):
+            # 原来 appear_then_click(..., interval=1.5) 是固定 1.5s 节流：
+            # 日志 1025 次 GB_REWARD 几乎全部精确 1.50~1.51s 一档。
+            # 改成显式点击（随机区域 C_REWARD_1/2/3）+ 随机等待。
+            if self.appear(self.I_REWARD):
+                action_click = random.choice([self.C_REWARD_1, self.C_REWARD_2, self.C_REWARD_3])
+                self.click(action_click)
+                sleep(random.uniform(1.1, 1.9))
                 continue
             if self.appear_then_click(self.I_WIN, threshold=0.6):
+                sleep(random.uniform(0.6, 1.2))
                 continue
-            if self.appear_then_click(self.I_BATTLE_SUCCESS, threshold=0.6, interval=1):
+            # 原 interval=1 固定节流 → 日志 BATTLE_SUCCESS 连续多次精确 1.2s 一档
+            if self.appear_then_click(self.I_BATTLE_SUCCESS, threshold=0.6):
+                sleep(random.uniform(0.6, 1.3))
                 continue
-            if self.appear_then_click(self.I_BATTLE_FAIL_ABANDON, interval=1):
+            if self.appear_then_click(self.I_BATTLE_FAIL_ABANDON):
+                sleep(random.uniform(0.6, 1.2))
                 continue
-            if self.appear_then_click(self.I_BATTLE_FAIL, threshold=0.6, interval=1):
+            if self.appear_then_click(self.I_BATTLE_FAIL, threshold=0.6):
+                sleep(random.uniform(0.6, 1.2))
                 continue
             if not self.appear(self.I_REWARD):
                 break

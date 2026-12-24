@@ -103,7 +103,7 @@ class ScriptTask(GameUi, GeneralInvite, GeneralRoom, BondlingBattle, SwitchSoul,
                         return True
                     # 求援后可能出现式盘数量上限确认弹窗
                     if self.appear_then_click(self.I_UI_CONFIRM, interval=1):
-                        sleep(1)
+                        sleep(random.uniform(0.8, 1.5))
                         continue
                     if click_count >= 6:
                         logger.error('Click fire failed')
@@ -135,7 +135,7 @@ class ScriptTask(GameUi, GeneralInvite, GeneralRoom, BondlingBattle, SwitchSoul,
                             logger.info('ball is not enough')
                             return False
                         if self.appear_then_click(self.I_BALL_HELP, interval=2):
-                            sleep(1)
+                            sleep(random.uniform(1.5, 2.5))
                             click_count += 1
                             continue
 
@@ -152,8 +152,8 @@ class ScriptTask(GameUi, GeneralInvite, GeneralRoom, BondlingBattle, SwitchSoul,
                 if self.appear(self.I_GI_IN_ROOM):
                     # 次数达到也要邀请好友进房间,然后退出,不然队员无法判断是否完成契灵,出现异常
                     self.run_invite(config=self.config.bondling_fairyland.invite_config, is_first=is_first, is_over=False)
-                    # 等待三秒让队员进房间,避免队员没进房间出现异常
-                    sleep(3)
+                    # 等待几秒让队员进房间,避免队员没进房间出现异常
+                    sleep(random.uniform(2.5, 4.0))
                     logger.info(f'契灵次数:{self.current_count}已完成,退出')
                     break
 
@@ -348,20 +348,28 @@ class ScriptTask(GameUi, GeneralInvite, GeneralRoom, BondlingBattle, SwitchSoul,
             logger.warning(f'已经没有鸣契石召唤契灵了')
             return False
         cnt = 0
+        plus_clicks = 0
         while 1:
             self.screenshot()
             if not self.appear(self.I_STONE_SURE):
-                sleep(random.uniform(1.5, 2))  # 等待购买后的动画, 否则已经买了但是下次再点击还会出现该界面
+                sleep(random.uniform(1.5, 2.2))  # 等待购买后的动画, 否则已经买了但是下次再点击还会出现该界面
                 return True
             if cnt >= 6:
-                logger.warning("")
+                logger.warning('购买鸣契石超时，退出')
                 return False
-            for i in range(3):
-                if self.appear_then_click(self.I_BUY_PLUS, interval=1):
-                    sleep(0.5)
-            if self.appear_then_click(self.I_GI_SURE, interval=1):
+            cnt += 1  # 原来 cnt 从不递增，卡住就会无限点下去
+            # 点「+」加数量（最多 3 次）：原来 for + appear_then_click(interval=1) + sleep(0.5)
+            # 是固定节拍连点同一按钮；改成点一下后随机等待，点够 3 次就停手去点确认。
+            if plus_clicks < 3 and self.appear(self.I_BUY_PLUS):
+                self.click(self.I_BUY_PLUS)
+                plus_clicks += 1
+                sleep(random.uniform(0.5, 1.1))
                 continue
-            if self.appear_then_click(self.I_STONE_SURE, interval=2):
+            if self.appear_then_click(self.I_GI_SURE):
+                sleep(random.uniform(0.8, 1.5))
+                continue
+            if self.appear_then_click(self.I_STONE_SURE):
+                sleep(random.uniform(1.4, 2.3))
                 continue
 
 
@@ -517,8 +525,11 @@ class ScriptTask(GameUi, GeneralInvite, GeneralRoom, BondlingBattle, SwitchSoul,
             if click_count >= 3:
                 return False
             # 点击
-            if self.click(click_target, interval=1):
-                click_count += 1
+            # 原来 self.click(click_target, interval=1)：固定 1s 间隔连点同一颗球
+            # （日志 stone_3 连续 3 次、总耗时 2.41s）。改成点一下随机等待。
+            self.click(click_target)
+            click_count += 1
+            sleep(random.uniform(0.8, 1.6))
 
     def goto_ball_area(self, index: int):
         """进入契灵对应地域,最终在探查界面"""
@@ -642,15 +653,17 @@ class ScriptTask(GameUi, GeneralInvite, GeneralRoom, BondlingBattle, SwitchSoul,
             self.screenshot()
             if not self.appear(self.I_BALL_FIRE, threshold=0.7):
                 break
-            if self.appear_then_click(self.I_BALL_FIRE, interval=1):
-                click_count += 1
-                continue
             if click_count >= 6:
                 logger.error('Click fire failed')
                 logger.error('You might need to check your bondling number. It most possibly arrived to the max 500')
                 raise BondlingNumberMax
+            if self.appear_then_click(self.I_BALL_FIRE):
+                click_count += 1
+                sleep(random.uniform(0.9, 1.6))
+                continue
             # 某些活动的时候出现 “选择共鸣的阴阳师”
-            if self.appear_then_click(self.I_UI_CONFIRM, interval=1):
+            if self.appear_then_click(self.I_UI_CONFIRM):
+                sleep(random.uniform(0.8, 1.5))
                 continue
 
     def wait_battle(self, wait_time: time) -> bool:
@@ -706,7 +719,9 @@ class ScriptTask(GameUi, GeneralInvite, GeneralRoom, BondlingBattle, SwitchSoul,
                 self.screenshot()
                 if not self.appear(self.I_CHECK_TEAM):
                     return True
-                if self.appear_then_click(self.I_GR_BACK_YELLOW, interval=0.5):
+                if self.appear(self.I_GR_BACK_YELLOW):
+                    self.click(self.I_GR_BACK_YELLOW)
+                    sleep(random.uniform(0.5, 1.0))
                     continue
 
     def in_catch_ui(self, screenshot=False) -> bool:
@@ -739,11 +754,15 @@ class ScriptTask(GameUi, GeneralInvite, GeneralRoom, BondlingBattle, SwitchSoul,
                 return False
             if not self.appear(self.I_BF_SEARSH):
                 return True
-            if self.appear_then_click(self.I_UI_CONFIRM, interval=1):
+            if self.appear_then_click(self.I_UI_CONFIRM):
+                sleep(random.uniform(0.8, 1.5))
                 continue
-            if self.appear_then_click(self.I_UI_CONFIRM_SAMLL, interval=1):
+            if self.appear_then_click(self.I_UI_CONFIRM_SAMLL):
+                sleep(random.uniform(0.8, 1.5))
                 continue
-            if self.appear_then_click(self.I_BF_SEARSH, interval=2):
+            if self.appear_then_click(self.I_BF_SEARSH):
+                # 原来 interval=2 固定节拍；改成点一下随机等待
+                sleep(random.uniform(1.5, 2.6))
                 count += 1
                 continue
         return False

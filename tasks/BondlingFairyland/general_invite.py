@@ -2,6 +2,7 @@
 # @author runhey
 # github https://github.com/runhey
 from time import sleep
+import random
 import numpy as np
 
 from enum import Enum
@@ -429,8 +430,10 @@ class GeneralInvite(BaseTask, BondlingFairylandAssets, GeneralInviteAssets):
             self.screenshot()
             if not self.appear(self.I_INVITE_ENSURE):
                 break
-            if self.appear_then_click(self.I_INVITE_ENSURE):
-                continue
+            # 原来 appear_then_click(I_INVITE_ENSURE) 没有任何间隔：点击框没消失时
+            # 会在同一秒里连点。日志实测 6 次连续、间隔精确 0.30s（12-19 00:05:33~35）。
+            self.click(self.I_INVITE_ENSURE)
+            sleep(random.uniform(0.6, 1.2))
         # 哪怕没有找到好友也有点击 确认 以退出好友列表
         if not is_select:
             logger.warning('No find friend')
