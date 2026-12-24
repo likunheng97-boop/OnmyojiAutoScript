@@ -71,9 +71,13 @@ class GeneralBattle(BattleWait, GeneralBuff):
             self.screenshot()
             if self.is_in_real_battle(False):  # 战斗阶段
                 return True
-            if self.appear_then_click(self.I_DISABLE_7DAYS_DIFF_SOUL, interval=0.6):  # 关闭御魂不一致提示
+            if self.appear(self.I_DISABLE_7DAYS_DIFF_SOUL):  # 关闭御魂不一致提示
+                self.click(self.I_DISABLE_7DAYS_DIFF_SOUL)
+                sleep(random.uniform(0.4, 0.8))
                 continue
-            if self.appear_then_click(self.I_CONFIRM_CLOSE_DIFF_SOUL, interval=0.6):  # 确认关闭御魂不一致提示
+            if self.appear(self.I_CONFIRM_CLOSE_DIFF_SOUL):  # 确认关闭御魂不一致提示
+                self.click(self.I_CONFIRM_CLOSE_DIFF_SOUL)
+                sleep(random.uniform(0.4, 0.8))
                 continue
             if self.is_in_prepare(False):  # 战斗准备阶段
                 if not getattr(config, 'lock_team_enable', False):  # 没有锁定阵容
@@ -82,7 +86,11 @@ class GeneralBattle(BattleWait, GeneralBuff):
                         self.check_and_open_buff(buff)
                         confed = True
                     # 点击准备(锁定阵容自动点准备,不锁定阵容前面也已经配置完毕需要点准备)
-                    if self.appear_then_click(self.I_PREPARE_HIGHLIGHT, interval=0.8):
+                    # 原 appear_then_click(..., interval=0.8)：2026-12-21 日志里
+                    # GB_PREPARE_HIGHLIGHT 59% 落在 0.9s 一档（0.8s 节流 + 0.1s 轮询）。
+                    if self.appear(self.I_PREPARE_HIGHLIGHT):
+                        self.click(self.I_PREPARE_HIGHLIGHT)
+                        sleep(random.uniform(0.5, 1.1))
                         continue
                 continue
             # 未知界面, 既不是准备界面也不是战斗界面
@@ -102,16 +110,20 @@ class GeneralBattle(BattleWait, GeneralBuff):
             self.wait_until_appear(self.I_PREPARE_HIGHLIGHT, wait_time=5)
             while 1:
                 self.screenshot()
-                if self.appear_then_click(self.I_PREPARE_HIGHLIGHT, interval=1.5):
+                if self.appear(self.I_PREPARE_HIGHLIGHT):
+                    self.click(self.I_PREPARE_HIGHLIGHT)
+                    sleep(random.uniform(0.5, 1.1))
                     continue
                 if not (self.appear(self.I_PRESET) or self.appear(self.I_PRESET_WIT_NUMBER)):
                     break
             logger.info(f"Click {self.I_PREPARE_HIGHLIGHT.name}")
 
-        # 点击返回
+        # 点击返回（原 interval=1.5 固定节流 → 显式点击 + 随机等待）
         while 1:
             self.screenshot()
-            if self.appear_then_click(self.I_EXIT, interval=1.5):
+            if self.appear(self.I_EXIT):
+                self.click(self.I_EXIT)
+                sleep(random.uniform(0.5, 1.0))
                 continue
             if self.appear(self.I_EXIT_ENSURE):
                 break
@@ -120,7 +132,9 @@ class GeneralBattle(BattleWait, GeneralBuff):
         # 点击返回确认
         while 1:
             self.screenshot()
-            if self.appear_then_click(self.I_EXIT_ENSURE, interval=1.5):
+            if self.appear(self.I_EXIT_ENSURE):
+                self.click(self.I_EXIT_ENSURE)
+                sleep(random.uniform(0.5, 1.0))
                 continue
             if self.appear(self.I_FALSE):
                 break
@@ -130,7 +144,9 @@ class GeneralBattle(BattleWait, GeneralBuff):
         self.wait_until_appear(self.I_FALSE)
         while 1:
             self.screenshot()
-            if self.appear_then_click(self.I_FALSE, interval=1.5):
+            if self.appear(self.I_FALSE):
+                self.click(self.I_FALSE)
+                sleep(random.uniform(0.5, 1.0))
                 continue
             if not self.appear(self.I_FALSE):
                 break
@@ -156,11 +172,13 @@ class GeneralBattle(BattleWait, GeneralBuff):
         if not self.appear(self.I_EXIT):
             return False
 
-        # 点击返回
+        # 点击返回（原 interval=1.5 固定节流 → 显式点击 + 随机等待）
         logger.info(f"Click {self.I_EXIT.name}")
         while 1:
             self.screenshot()
-            if self.appear_then_click(self.I_EXIT, interval=1.5):
+            if self.appear(self.I_EXIT):
+                self.click(self.I_EXIT)
+                sleep(random.uniform(0.5, 1.0))
                 continue
             if self.appear(self.I_EXIT_ENSURE):
                 break
@@ -168,9 +186,13 @@ class GeneralBattle(BattleWait, GeneralBuff):
         # 点击返回确认
         while 1:
             self.screenshot()
-            if self.appear_then_click(self.I_EXIT_ENSURE, interval=1.5):
+            if self.appear(self.I_EXIT_ENSURE):
+                self.click(self.I_EXIT_ENSURE)
+                sleep(random.uniform(0.5, 1.0))
                 continue
-            if self.appear_then_click(self.I_FALSE, interval=1.5):
+            if self.appear(self.I_FALSE):
+                self.click(self.I_FALSE)
+                sleep(random.uniform(0.5, 1.0))
                 continue
             if not self.appear(self.I_EXIT):
                 break
@@ -573,7 +595,9 @@ class GeneralBattle(BattleWait, GeneralBuff):
                 self.screenshot()
                 if self.appear(lock_image):
                     break
-                if self.appear_then_click(unlock_image, interval=1):
+                if self.appear(unlock_image):
+                    self.click(unlock_image)
+                    sleep(random.uniform(0.5, 1.0))
                     continue
         else:
             logger.info("Unlock team")
@@ -581,7 +605,9 @@ class GeneralBattle(BattleWait, GeneralBuff):
                 self.screenshot()
                 if self.appear(unlock_image):
                     break
-                if self.appear_then_click(lock_image, interval=1):
+                if self.appear(lock_image):
+                    self.click(lock_image)
+                    sleep(random.uniform(0.5, 1.0))
                     continue
 
     def check_and_open_buff(self, buff: BuffClass or list[BuffClass] = None):

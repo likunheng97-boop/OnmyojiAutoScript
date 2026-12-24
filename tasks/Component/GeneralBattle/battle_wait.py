@@ -1150,9 +1150,12 @@ class BattleWait(BaseTask, GeneralBattleAssets):
         if state.click_stage_2 is None:
             state.click_stage_2 = PerBattleSuccess.reward_exclude_click(self, pri.options.excludes_2, name='reward_exclude_click_2')
 
-        if self.appear_then_click(self.I_WIN, interval=0.8):
-            # 只点一次：原实现点完 I_WIN 后 0.13s 立刻再点一次 click_stage_1
-            # （reward_exclude_click_1），固定「胜利后双连击」是明显脚本特征。
+        if self.appear(self.I_WIN):
+            # 2026-12-24 修掉"点完 I_WIN 后 0.13s 再点 click_stage_1"之后再拆掉节流：
+            # 原来 interval=0.8 会让重复命中 I_WIN 时按固定 0.8s 节拍连点。
+            # 现在点一次 + 随机等待。
+            self.click(self.I_WIN)
+            time.sleep(random.uniform(0.5, 1.0))
             return HookSignal.CONTINUE
         appear_ghost, appear_reward, appear_gold, appear_skin = (
             self.appear(self.I_GREED_GHOST),
@@ -1169,7 +1172,9 @@ class BattleWait(BaseTask, GeneralBattleAssets):
 
             # 不小心点到了具体的奖励，他会弹出这个物品的详细描述 里面必定包含有“获取途径”
             if self.appear(self.I_END_FIX_1) or self.appear(self.I_END_FIX_2):
-                self.click(self.C_REWARD_2, interval=1.5)
+                # 原 interval=1.5 固定节流；改显式点击 + 随机等待
+                self.click(self.C_REWARD_2)
+                time.sleep(random.uniform(1.1, 1.9))
 
             _appear_ghost, _appear_reward, _appear_gold, _appear_skin = (
                 self.appear(self.I_GREED_GHOST, threshold=0.6),
@@ -1184,7 +1189,10 @@ class BattleWait(BaseTask, GeneralBattleAssets):
                     x, y = state.click_stage_2.coord_in_excluded(None)
                     self.device.click(x=x, y=y, control_name='reward_item')
                     continue
-                self.click(state.click_stage_2, interval=1.5)
+                # 原 interval=1.5 固定节流：2026-12-21 日志 reward_exclude_click_2
+                # 44~51% 卡在 1.8s 一档（1.5s 节流 + 0.3s 截图）。改显式点击 + 随机等待。
+                self.click(state.click_stage_2)
+                time.sleep(random.uniform(1.1, 1.9))
             else:
                 logger.info('Get all reward')
                 pub.per_battle.success = BattleResult.SUCCESS
@@ -1197,10 +1205,20 @@ class BattleWait(BaseTask, GeneralBattleAssets):
                 break
         return HookSignal.CONTINUE
 
+    def _bw_click_until_disappear(self, target, threshold: float = None) -> None:
+        """一直点到目标消失：每次显式 click + 随机等待，不用固定 interval 节流
+        （base_task.ui_click_until_disappear 的默认 interval=1 会形成 1s 固定节拍）。"""
+        while 1:
+            self.screenshot()
+            if not self.appear(target, threshold=threshold):
+                break
+            self.click(target)
+            time.sleep(random.uniform(0.6, 1.2))
+
     def _bw_failure_default(self, pub: PublicContext, pri: PrivateContext) -> HookSignal:
         if self.appear(self.I_FALSE, threshold=0.8):
             logger.warning('False battle')
-            self.ui_click_until_disappear(self.I_FALSE)
+            self._bw_click_until_disappear(self.I_FALSE)
             pub.per_battle.success = BattleResult.FAILURE
             return runtime.hook_enabled_update(
                 enable=('completion', ),
@@ -1247,12 +1265,18 @@ class BattleWait(BaseTask, GeneralBattleAssets):
                 return HookSignal.CONTINUE
             # 计时8秒时间到了， 那就一直按 准备按钮 直到消失去
             # 不要把这行代码合并到下面去
-            self.appear_then_click(self.I_PREPARE_HIGHLIGHT, interval=0.8)
+            # 原 appear_then_click(..., interval=0.8)：2026-12-21 日志 GB_PREPARE_HIGHLIGHT
+            # 59% 间隔 0.9s 一档（0.8 节流 + 0.1 轮询）。
+            if self.appear(self.I_PREPARE_HIGHLIGHT):
+                self.click(self.I_PREPARE_HIGHLIGHT)
+                time.sleep(random.uniform(0.5, 1.1))
             return HookSignal.CONTINUE
 
         # 没有切阵容那就一直按 准备按钮 直到消失去]
 
-        self.appear_then_click(self.I_PREPARE_HIGHLIGHT, interval=1)
+        if self.appear(self.I_PREPARE_HIGHLIGHT):
+            self.click(self.I_PREPARE_HIGHLIGHT)
+            time.sleep(random.uniform(0.5, 1.1))
         return HookSignal.CONTINUE
 
     def _bw_preset_default(self, pub: PublicContext, pri: PrivateContext) -> HookSignal:

@@ -65,7 +65,7 @@ class ScriptTask(GeneralBattle, GameUi, SwitchSoul, RealmRaidAssets):
                 self.reward_detect_click(False)
             else:
                 logger.info(f'Cannot read ticket number ({i + 1}/{retry}), retry')
-                time.sleep(0.4)
+                time.sleep(random.uniform(0.3, 0.6))
         return None
 
     def is_ticket(self) -> bool:
@@ -90,7 +90,7 @@ class ScriptTask(GeneralBattle, GameUi, SwitchSoul, RealmRaidAssets):
         :return:
         """
         # 点击勋章的挑战 和挑战
-        time.sleep(0.2)
+        time.sleep(random.uniform(0.15, 0.35))
         is_click = False
         while 1:
             self.screenshot()
@@ -98,10 +98,16 @@ class ScriptTask(GeneralBattle, GameUi, SwitchSoul, RealmRaidAssets):
             if self.appear(self.I_FIRE, threshold=0.8):
                 break
 
-            if self.appear_then_click(self.I_SOUL_RAID, interval=1.5):
+            # 2026-12-21 日志 RES_SOUL_RAID 存在 1.5s 固定节拍（interval=1.5 节流）。
+            # 改成显式点击 + 随机等待。
+            if self.appear(self.I_SOUL_RAID):
+                self.click(self.I_SOUL_RAID)
+                time.sleep(random.uniform(0.8, 1.6))
                 while 1:
                     self.screenshot()
-                    if self.appear_then_click(self.I_SOUL_RAID, interval=1.5):
+                    if self.appear(self.I_SOUL_RAID):
+                        self.click(self.I_SOUL_RAID)
+                        time.sleep(random.uniform(0.8, 1.6))
                         continue
                     if not self.appear(self.I_SOUL_RAID, threshold=0.6):
                         break
@@ -109,7 +115,9 @@ class ScriptTask(GeneralBattle, GameUi, SwitchSoul, RealmRaidAssets):
 
             target = self.medal_grid.find_anyone(self.device.image)
             if target:
-                self.appear_then_click(target, interval=2)  # 点击勋章,但是设置为两秒的间隔，适应不同的模拟器速度
+                # 原 appear_then_click(target, interval=2)：固定 2s 节流，改随机等待
+                self.click(target)
+                time.sleep(random.uniform(1.5, 2.5))
                 is_click = not is_click
 
             if is_click:
@@ -120,7 +128,9 @@ class ScriptTask(GeneralBattle, GameUi, SwitchSoul, RealmRaidAssets):
         self.wait_until_appear(self.I_FIRE)
         while 1:
             self.screenshot()
-            if self.appear_then_click(self.I_FIRE, interval=2):
+            if self.appear(self.I_FIRE):
+                self.click(self.I_FIRE)
+                time.sleep(random.uniform(1.0, 2.0))
                 continue
             if not self.appear(self.I_FIRE, threshold=0.8):
                 break
@@ -184,7 +194,9 @@ class ScriptTask(GeneralBattle, GameUi, SwitchSoul, RealmRaidAssets):
                 self.screenshot()
                 if not self.appear(self.I_FROG_RAID):
                     break
-                if self.appear_then_click(self.I_FROG_RAID, interval=1):
+                if self.appear(self.I_FROG_RAID):
+                    self.click(self.I_FROG_RAID)
+                    time.sleep(random.uniform(0.5, 1.0))
                     continue
         # 判断是不是锁定阵容
         self.ensure_lock(con.general_battle_config.lock_team_enable)
@@ -203,7 +215,8 @@ class ScriptTask(GeneralBattle, GameUi, SwitchSoul, RealmRaidAssets):
             #看到弹窗点掉，不然会卡死
             if self.appear(self.I_FRESH_ENSURE):
                 logger.info("Pop-up detected: Refresh Confirmation. Clicking Confirm.")
-                self.appear_then_click(self.I_FRESH_ENSURE, interval=1.5)
+                self.click(self.I_FRESH_ENSURE)
+                time.sleep(random.uniform(0.8, 1.6))
                 continue
             # 检查票数
             if not self.check_ticket(con.raid_config.number_base):
@@ -229,7 +242,8 @@ class ScriptTask(GeneralBattle, GameUi, SwitchSoul, RealmRaidAssets):
                     if self.appear(self.I_FRESH_ENSURE):
                         logger.info("Closing obstructing refresh dialog (Click Ensure)...")
                         # 点击“确定”来完成刷新（或者你可以改成点取消）
-                        self.appear_then_click(self.I_FRESH_ENSURE, interval=2)
+                        self.click(self.I_FRESH_ENSURE)
+                        time.sleep(random.uniform(0.8, 1.6))
                     success = False
                     break
             # 判断是不是左上角第一个
@@ -293,7 +307,8 @@ class ScriptTask(GeneralBattle, GameUi, SwitchSoul, RealmRaidAssets):
             self.screenshot()
             if not self.appear(self.I_BACK_RED):
                 break
-            self.appear_then_click(self.I_BACK_RED, interval=1)
+            self.click(self.I_BACK_RED)
+            time.sleep(random.uniform(0.5, 1.0))
 
         self.ui_get_current_page()
         self.ui_goto(page_main)
@@ -319,9 +334,13 @@ class ScriptTask(GeneralBattle, GameUi, SwitchSoul, RealmRaidAssets):
         if lock_team_enable:
             while 1:
                 self.screenshot()
-                if self.appear_then_click(self.I_UNLOCK, interval=1):
+                if self.appear(self.I_UNLOCK):
+                    self.click(self.I_UNLOCK)
+                    time.sleep(random.uniform(0.5, 1.0))
                     continue
-                if self.appear_then_click(self.I_UNLOCK_2, interval=1):
+                if self.appear(self.I_UNLOCK_2):
+                    self.click(self.I_UNLOCK_2)
+                    time.sleep(random.uniform(0.5, 1.0))
                     continue
                 if self.appear(self.I_LOCK_2, threshold=0.9):
                     break
@@ -331,9 +350,13 @@ class ScriptTask(GeneralBattle, GameUi, SwitchSoul, RealmRaidAssets):
         else:
             while 1:
                 self.screenshot()
-                if self.appear_then_click(self.I_LOCK, interval=1):
+                if self.appear(self.I_LOCK):
+                    self.click(self.I_LOCK)
+                    time.sleep(random.uniform(0.5, 1.0))
                     continue
-                if self.appear_then_click(self.I_LOCK_2, interval=1):
+                if self.appear(self.I_LOCK_2):
+                    self.click(self.I_LOCK_2)
+                    time.sleep(random.uniform(0.5, 1.0))
                     continue
                 if self.appear(self.I_UNLOCK_2, threshold=0.9):
                     break
@@ -381,7 +404,7 @@ class ScriptTask(GeneralBattle, GameUi, SwitchSoul, RealmRaidAssets):
         if cu == 0:
             # 单次读到 0 不下结论：可能是个别数字被误读，隔一会儿再确认一次
             logger.info(f'Ticket seems to be 0 ({cu}/{total}), double check')
-            time.sleep(0.6)
+            time.sleep(random.uniform(0.5, 0.9))
             confirm = self.read_ticket(retry=2)
             if confirm is not None:
                 cu, total = confirm
@@ -511,7 +534,9 @@ class ScriptTask(GeneralBattle, GameUi, SwitchSoul, RealmRaidAssets):
                     result = self.O_TEXT.ocr(self.device.image)
                     if not re.search(r'[\u4e00-\u9fff]', result) and re.search(r'(\d+)/(\d+)', result):
                         return True
-                    if self.appear_then_click(self.I_SOUL_RAID, interval=1.5):
+                    if self.appear(self.I_SOUL_RAID):
+                        self.click(self.I_SOUL_RAID)
+                        time.sleep(random.uniform(0.8, 1.6))
                         continue
 
         # if self.appear(self.I_SOUL_RAID):
@@ -543,13 +568,17 @@ class ScriptTask(GeneralBattle, GameUi, SwitchSoul, RealmRaidAssets):
             self.screenshot()
             if self.appear(self.I_FRESH_ENSURE):
                 break
-            if self.appear_then_click(self.I_FRESH, interval=1):
+            if self.appear(self.I_FRESH):
+                self.click(self.I_FRESH)
+                time.sleep(random.uniform(0.5, 1.0))
                 continue
         while 1:
             self.screenshot()
             if not self.appear(self.I_FRESH_ENSURE):
                 return True
-            if self.appear_then_click(self.I_FRESH_ENSURE, interval=1):
+            if self.appear(self.I_FRESH_ENSURE):
+                self.click(self.I_FRESH_ENSURE)
+                time.sleep(random.uniform(0.5, 1.0))
                 continue
 
     def _random_click_in(self, x: int, y: int, w: int, h: int, control_name: str = 'random_click'):
@@ -611,12 +640,18 @@ class ScriptTask(GeneralBattle, GameUi, SwitchSoul, RealmRaidAssets):
             if not self.appear(self.I_RR_PERSON, threshold=0.8):
                 break
             # https://github.com/runhey/OnmyojiAutoScript/issues/1692
-            if self.appear_then_click(self.I_SOUL_RAID, interval=2):
+            if self.appear(self.I_SOUL_RAID):
+                self.click(self.I_SOUL_RAID)
+                time.sleep(random.uniform(0.8, 1.6))
                 continue
-            if self.appear_then_click(self.I_FIRE, interval=1):
+            if self.appear(self.I_FIRE):
+                self.click(self.I_FIRE)
+                time.sleep(random.uniform(0.5, 1.0))
                 continue
-            if self.click(click, interval=1.8):
-                continue
+            # 原 self.click(click, interval=1.8)：1.8s 固定节流；改为点击 + 随机等待
+            self.click(click)
+            time.sleep(random.uniform(1.2, 2.2))
+            continue
 
         logger.info(f'Click fire {order} success')
 

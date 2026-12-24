@@ -246,7 +246,9 @@ class ScriptTask(GeneralBattle, GeneralInvite, GeneralBuff, GeneralRoom, GameUi,
             self.screenshot()
             if self.appear(self.I_FORM_TEAM):
                 return True
-            if self.appear_then_click(self.I_OROCHI, interval=1):
+            if self.appear(self.I_OROCHI):
+                self.click(self.I_OROCHI)
+                sleep(random.uniform(0.5, 1.0))
                 continue
 
     def check_layer(self, layer: str) -> bool:
@@ -276,14 +278,18 @@ class ScriptTask(GeneralBattle, GeneralInvite, GeneralBuff, GeneralRoom, GameUi,
                 self.screenshot()
                 if self.appear(self.I_OROCHI_LOCK):
                     return True
-                if self.appear_then_click(self.I_OROCHI_UNLOCK, interval=1):
+                if self.appear(self.I_OROCHI_UNLOCK):
+                    self.click(self.I_OROCHI_UNLOCK)
+                    sleep(random.uniform(0.5, 1.0))
                     continue
         else:
             while 1:
                 self.screenshot()
                 if self.appear(self.I_OROCHI_UNLOCK):
                     return True
-                if self.appear_then_click(self.I_OROCHI_LOCK, interval=1):
+                if self.appear(self.I_OROCHI_LOCK):
+                    self.click(self.I_OROCHI_LOCK)
+                    sleep(random.uniform(0.5, 1.0))
                     continue
 
 
@@ -316,7 +322,9 @@ class ScriptTask(GeneralBattle, GeneralInvite, GeneralBuff, GeneralRoom, GameUi,
             self.screenshot()
             if self.appear(self.I_CHECK_TEAM):
                 break
-            if self.appear_then_click(self.I_FORM_TEAM, interval=1):
+            if self.appear(self.I_FORM_TEAM):
+                self.click(self.I_FORM_TEAM)
+                sleep(random.uniform(0.5, 1.0))
                 continue
             if datetime.now() > deadline:
                 logger.warning('Rebuild team: 组队面板 40s 未出现，放弃本次重建')
@@ -345,7 +353,9 @@ class ScriptTask(GeneralBattle, GeneralInvite, GeneralBuff, GeneralRoom, GameUi,
             self.screenshot()
             if self.appear(self.I_CHECK_TEAM):
                 break
-            if self.appear_then_click(self.I_FORM_TEAM, interval=1):
+            if self.appear(self.I_FORM_TEAM):
+                self.click(self.I_FORM_TEAM)
+                sleep(random.uniform(0.5, 1.0))
                 continue
         # 创建房间
         self.create_room()
@@ -388,7 +398,9 @@ class ScriptTask(GeneralBattle, GeneralInvite, GeneralBuff, GeneralRoom, GameUi,
                 continue
 
             # 检查猫咪奖励
-            if self.appear_then_click(self.I_PET_PRESENT, action=self.C_WIN_3, interval=1):
+            if self.appear(self.I_PET_PRESENT):
+                self.click(self.C_WIN_3)
+                sleep(random.uniform(0.5, 1.0))
                 continue
 
             if self.current_count >= self.limit_count:
@@ -494,7 +506,9 @@ class ScriptTask(GeneralBattle, GeneralInvite, GeneralBuff, GeneralRoom, GameUi,
             self._save_round_count()
 
             # 检查猫咪奖励
-            if self.appear_then_click(self.I_PET_PRESENT, action=self.C_WIN_3, interval=1):
+            if self.appear(self.I_PET_PRESENT):
+                self.click(self.C_WIN_3)
+                sleep(random.uniform(0.5, 1.0))
                 continue
 
             if self.current_count >= self.limit_count:
@@ -599,7 +613,9 @@ class ScriptTask(GeneralBattle, GeneralInvite, GeneralBuff, GeneralRoom, GameUi,
             self._save_round_count()
 
             # 检查猫咪奖励
-            if self.appear_then_click(self.I_PET_PRESENT, action=self.C_WIN_3, interval=1):
+            if self.appear(self.I_PET_PRESENT):
+                self.click(self.C_WIN_3)
+                sleep(random.uniform(0.5, 1.0))
                 continue
 
             if not is_in_orochi():
@@ -615,19 +631,23 @@ class ScriptTask(GeneralBattle, GeneralInvite, GeneralBuff, GeneralRoom, GameUi,
             # 点击挑战
             while 1:
                 self.screenshot()
-                if self.appear_then_click(self.I_OROCHI_FIRE, interval=1):
-                    pass
-
-                if not self.appear(self.I_OROCHI_FIRE):
-                    self.run_general_battle(config=self.config.orochi.general_battle_config)
-                    break
+                # 原 appear_then_click(I_OROCHI_FIRE, interval=1)：固定 1s 节流；
+                # 改为显式点击 + 随机等待。
+                if self.appear(self.I_OROCHI_FIRE):
+                    self.click(self.I_OROCHI_FIRE)
+                    sleep(random.uniform(0.5, 1.0))
+                    continue
+                self.run_general_battle(config=self.config.orochi.general_battle_config)
+                break
 
         # 回去
         while 1:
             self.screenshot()
             if not self.appear(self.I_FORM_TEAM):
                 break
-            if self.appear_then_click(self.I_UI_BACK_YELLOW, interval=1):
+            if self.appear(self.I_UI_BACK_YELLOW):
+                self.click(self.I_UI_BACK_YELLOW)
+                sleep(random.uniform(0.5, 1.0))
                 continue
 
         self.ui_current = page_soul_zones
@@ -650,7 +670,9 @@ class ScriptTask(GeneralBattle, GeneralInvite, GeneralBuff, GeneralRoom, GameUi,
                 self.screenshot()
                 if self.appear(self.I_CHECK_TEAM):
                     break
-                if self.appear_then_click(self.I_FORM_TEAM, interval=1):
+                if self.appear(self.I_FORM_TEAM):
+                    self.click(self.I_FORM_TEAM)
+                    sleep(random.uniform(0.5, 1.0))
                     continue
             # 创建房间
             self.create_room()
@@ -667,7 +689,9 @@ class ScriptTask(GeneralBattle, GeneralInvite, GeneralBuff, GeneralRoom, GameUi,
                 continue
 
             # 检查猫咪奖励
-            if self.appear_then_click(self.I_PET_PRESENT, action=self.C_WIN_3, interval=1):
+            if self.appear(self.I_PET_PRESENT):
+                self.click(self.C_WIN_3)
+                sleep(random.uniform(0.5, 1.0))
                 continue
 
             if self.current_count >= self.limit_count:
@@ -697,7 +721,11 @@ class ScriptTask(GeneralBattle, GeneralInvite, GeneralBuff, GeneralRoom, GameUi,
                 if not self.is_in_battle(False):
                     if not self.is_in_room() and self.is_room_dead():
                         break
-                    if not self.appear_then_click(self.I_OROCHI_WILD_FIRE, interval=1, threshold=0.8):
+                    # 原 appear_then_click(I_OROCHI_WILD_FIRE, interval=1)：固定 1s 节流
+                    if self.appear(self.I_OROCHI_WILD_FIRE, threshold=0.8):
+                        self.click(self.I_OROCHI_WILD_FIRE)
+                        sleep(random.uniform(0.5, 1.0))
+                    else:
                         continue
 
                 self.screenshot()
@@ -1008,9 +1036,13 @@ class ScriptTask(GeneralBattle, GeneralInvite, GeneralBuff, GeneralRoom, GameUi,
             # 这样下一场再失败时是新的 6 次配额
             fail_invite_try = 0
             action_click = random.choice([self.C_WIN_1, self.C_WIN_2, self.C_WIN_3])
-            if self.appear_then_click(self.I_WIN, action=action_click ,interval=0.8):
+            # 原 appear_then_click(I_WIN, action_click, interval=0.8)：固定 0.8s 节流。
+            # 改成显式点击 + 随机等待，避免胜利按钮停留时按固定节拍连点。
+            if self.appear(self.I_WIN):
                 # 赢的那个鼓
                 idle_round = 0
+                self.click(action_click)
+                sleep(random.uniform(0.5, 1.0))
                 continue
             if self.appear(self.I_GREED_GHOST):
                 idle_round = 0
@@ -1092,7 +1124,8 @@ class ScriptTask(GeneralBattle, GeneralInvite, GeneralBuff, GeneralRoom, GameUi,
                         logger.warning('Greedy ghost 一直不消失(点空白也推不动)，'
                                        '点贪吃鬼图标做最后一搏')
                         for _ in range(3):
-                            self.appear_then_click(self.I_GREED_GHOST, interval=1)
+                            # interval=0 不节流：外面已有随机 sleep，别让 1s 节流变成固定节拍
+                            self.appear_then_click(self.I_GREED_GHOST, interval=0)
                             sleep(random.uniform(0.7, 1.1))
                         return True
                     _click_blank(1.3)
@@ -1116,7 +1149,9 @@ class ScriptTask(GeneralBattle, GeneralInvite, GeneralBuff, GeneralRoom, GameUi,
             if self.appear(self.I_FALSE):
                 idle_round = 0
                 logger.warning('False battle')
-                self.ui_click_until_disappear(self.I_FALSE)
+                # base_task.ui_click_until_disappear 默认 interval=1 是固定 1s 节拍；
+                # 改成每次点击后随机等待。
+                self._bw_click_until_disappear(self.I_FALSE)
                 return False
 
             # ---------------- 未知界面兜底 ----------------
