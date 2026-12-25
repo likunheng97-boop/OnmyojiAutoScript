@@ -119,37 +119,39 @@ class GeneralBattle(BattleWait, GeneralBuff):
             logger.info(f"Click {self.I_PREPARE_HIGHLIGHT.name}")
 
         # 点击返回（原 interval=1.5 固定节流 → 显式点击 + 随机等待）
+        # 注意：左上角 GB_EXIT 图标在「确认退出战斗」弹窗弹出后依然能被识别到
+        # （见 log/error/1798222103081 截图）。必须先判确认弹窗再点退出图标，
+        # 否则会一直命中 GB_EXIT 反复点击，永远走不到 GB_EXIT_ENSURE，
+        # 连续 10 次后触发 GameTooManyClickError（2026-12-26 02:08）。
         while 1:
             self.screenshot()
+            if self.appear(self.I_EXIT_ENSURE):
+                break
             if self.appear(self.I_EXIT):
                 self.click(self.I_EXIT)
                 sleep(random.uniform(0.5, 1.0))
                 continue
-            if self.appear(self.I_EXIT_ENSURE):
-                break
         logger.info(f"Click {self.I_EXIT.name}")
 
-        # 点击返回确认
+        # 点击返回确认（先认下一状态 GB_FALSE，避免确认按钮淡出过程中被重复点击）
         while 1:
             self.screenshot()
+            if self.appear(self.I_FALSE):
+                break
             if self.appear(self.I_EXIT_ENSURE):
                 self.click(self.I_EXIT_ENSURE)
                 sleep(random.uniform(0.5, 1.0))
                 continue
-            if self.appear(self.I_FALSE):
-                break
         logger.info(f"Click {self.I_EXIT_ENSURE.name}")
 
         # 点击失败确认
         self.wait_until_appear(self.I_FALSE)
         while 1:
             self.screenshot()
-            if self.appear(self.I_FALSE):
-                self.click(self.I_FALSE)
-                sleep(random.uniform(0.5, 1.0))
-                continue
             if not self.appear(self.I_FALSE):
                 break
+            self.click(self.I_FALSE)
+            sleep(random.uniform(0.5, 1.0))
         logger.info(f"Click {self.I_FALSE.name}")
 
         if exit_four:
@@ -172,26 +174,26 @@ class GeneralBattle(BattleWait, GeneralBuff):
         if not self.appear(self.I_EXIT):
             return False
 
-        # 点击返回（原 interval=1.5 固定节流 → 显式点击 + 随机等待）
+        # 点击返回（同上：先判确认弹窗，退出图标在弹窗阶段仍可见）
         logger.info(f"Click {self.I_EXIT.name}")
         while 1:
             self.screenshot()
+            if self.appear(self.I_EXIT_ENSURE):
+                break
             if self.appear(self.I_EXIT):
                 self.click(self.I_EXIT)
                 sleep(random.uniform(0.5, 1.0))
                 continue
-            if self.appear(self.I_EXIT_ENSURE):
-                break
 
         # 点击返回确认
         while 1:
             self.screenshot()
-            if self.appear(self.I_EXIT_ENSURE):
-                self.click(self.I_EXIT_ENSURE)
-                sleep(random.uniform(0.5, 1.0))
-                continue
             if self.appear(self.I_FALSE):
                 self.click(self.I_FALSE)
+                sleep(random.uniform(0.5, 1.0))
+                continue
+            if self.appear(self.I_EXIT_ENSURE):
+                self.click(self.I_EXIT_ENSURE)
                 sleep(random.uniform(0.5, 1.0))
                 continue
             if not self.appear(self.I_EXIT):
