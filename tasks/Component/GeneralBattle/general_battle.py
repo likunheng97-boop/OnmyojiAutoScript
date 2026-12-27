@@ -67,6 +67,11 @@ class GeneralBattle(BattleWait, GeneralBuff):
         """
         timeout_timer = Timer(timeout).start()
         confed = False
+        # 点「准备」后的冷却截止时间：点完一次后要等游戏切进战斗（约 1.5~2.5s），
+        # 旧逻辑只等 0.5~1.1s 就再次点击，导致每场固定连点 2~3 次准备按钮
+        # （2026-12-26 02:14 日志：24 场全部为 2 次或 3 次）。冷却内只观察画面，
+        # 超过冷却仍停在准备界面（说明点击没生效）才补点一次。
+        prepare_next_click = 0.0
         while not timeout_timer.reached():
             self.screenshot()
             if self.is_in_real_battle(False):  # 战斗阶段
@@ -89,8 +94,14 @@ class GeneralBattle(BattleWait, GeneralBuff):
                     # 原 appear_then_click(..., interval=0.8)：2026-12-21 日志里
                     # GB_PREPARE_HIGHLIGHT 59% 落在 0.9s 一档（0.8s 节流 + 0.1s 轮询）。
                     if self.appear(self.I_PREPARE_HIGHLIGHT):
-                        self.click(self.I_PREPARE_HIGHLIGHT)
-                        sleep(random.uniform(0.5, 1.1))
+                        if time.time() >= prepare_next_click:
+                            self.click(self.I_PREPARE_HIGHLIGHT)
+                            prepare_next_click = time.time() + random.uniform(3.0, 4.5)
+                            # 留给 battle_wait 的 _click_prepare_cd 共享冷却，避免超时交接后又立刻补点
+                            self._prepare_next_click_at = prepare_next_click
+                            sleep(random.uniform(0.5, 1.1))
+                        else:
+                            sleep(random.uniform(0.2, 0.4))
                         continue
                 continue
             # 未知界面, 既不是准备界面也不是战斗界面

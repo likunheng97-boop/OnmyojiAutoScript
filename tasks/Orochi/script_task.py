@@ -1151,7 +1151,7 @@ class ScriptTask(GeneralBattle, GeneralInvite, GeneralBuff, GeneralRoom, GameUi,
                 logger.warning('False battle')
                 # base_task.ui_click_until_disappear 默认 interval=1 是固定 1s 节拍；
                 # 改成每次点击后随机等待。
-                self._bw_click_until_disappear(self.I_FALSE)
+                self._click_until_disappear_rand(self.I_FALSE)
                 return False
 
             # ---------------- 未知界面兜底 ----------------

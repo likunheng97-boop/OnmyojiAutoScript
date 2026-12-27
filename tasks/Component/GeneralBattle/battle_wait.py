@@ -408,6 +408,9 @@ class PerBattleIdle:
 class PerBattlePrepare:
     done: bool = False
     timer: Timer = None
+    # 上一次点「准备」后的冷却截止时间（monotonic 语义的 time.time()）：
+    # 防止画面切换的 1.5~2.5s 内按固定节拍重复点同一个准备按钮。
+    next_click_at: float = 0.0
 
 
 @dataclass
@@ -1205,7 +1208,7 @@ class BattleWait(BaseTask, GeneralBattleAssets):
                 break
         return HookSignal.CONTINUE
 
-    def _bw_click_until_disappear(self, target, threshold: float = None) -> None:
+    def _click_until_disappear_rand(self, target, threshold: float = None) -> None:
         """一直点到目标消失：每次显式 click + 随机等待，不用固定 interval 节流
         （base_task.ui_click_until_disappear 的默认 interval=1 会形成 1s 固定节拍）。"""
         while 1:
@@ -1218,7 +1221,7 @@ class BattleWait(BaseTask, GeneralBattleAssets):
     def _bw_failure_default(self, pub: PublicContext, pri: PrivateContext) -> HookSignal:
         if self.appear(self.I_FALSE, threshold=0.8):
             logger.warning('False battle')
-            self._bw_click_until_disappear(self.I_FALSE)
+            self._click_until_disappear_rand(self.I_FALSE)
             pub.per_battle.success = BattleResult.FAILURE
             return runtime.hook_enabled_update(
                 enable=('completion', ),
@@ -1267,17 +1270,33 @@ class BattleWait(BaseTask, GeneralBattleAssets):
             # 不要把这行代码合并到下面去
             # 原 appear_then_click(..., interval=0.8)：2026-12-21 日志 GB_PREPARE_HIGHLIGHT
             # 59% 间隔 0.9s 一档（0.8 节流 + 0.1 轮询）。
-            if self.appear(self.I_PREPARE_HIGHLIGHT):
-                self.click(self.I_PREPARE_HIGHLIGHT)
-                time.sleep(random.uniform(0.5, 1.1))
+            self._click_prepare_cd(state)
             return HookSignal.CONTINUE
 
         # 没有切阵容那就一直按 准备按钮 直到消失去]
 
-        if self.appear(self.I_PREPARE_HIGHLIGHT):
-            self.click(self.I_PREPARE_HIGHLIGHT)
-            time.sleep(random.uniform(0.5, 1.1))
+        self._click_prepare_cd(state)
         return HookSignal.CONTINUE
+
+    def _click_prepare_cd(self, state: PerBattlePrepare) -> None:
+        """点「准备」按钮，带冷却，避免每场固定连点 2~3 次。
+
+        点完准备后游戏需要 1.5~2.5s 才切进战斗；旧实现每轮轮询都点一次
+        （2026-12-26 02:14 个人突破日志：24 场全部点了 2 或 3 次）。
+        这里冷却 3.0~4.5s，冷却内只观察画面；超过冷却仍在准备界面才补点。
+        """
+        if not self.appear(self.I_PREPARE_HIGHLIGHT):
+            return
+        now = time.time()
+        # 同时看 PerBattlePrepare 和任务对象上的冷却：battle_before 点准备后、
+        # 超时交给 battle_wait 时，冷却能跨这两个阶段继续生效。
+        deadline = max(state.next_click_at, getattr(self, '_prepare_next_click_at', 0.0))
+        if now < deadline:
+            return
+        self.click(self.I_PREPARE_HIGHLIGHT)
+        state.next_click_at = now + random.uniform(3.0, 4.5)
+        self._prepare_next_click_at = state.next_click_at
+        time.sleep(random.uniform(0.5, 1.1))
 
     def _bw_preset_default(self, pub: PublicContext, pri: PrivateContext) -> HookSignal:
         """
