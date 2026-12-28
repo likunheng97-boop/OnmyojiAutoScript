@@ -13,7 +13,9 @@ from tasks.GameUi.page import page_realm_raid, page_main, page_shikigami_records
 from tasks.RealmRaid.assets import RealmRaidAssets
 from tasks.RealmRaid.config import RealmRaid, RaidMode, AttackNumber, WhenAttackFail
 from tasks.Component.SwitchSoul.switch_soul import SwitchSoul
-from tasks.Component.GeneralBattle.battle_wait import battle_wait_strategy
+from tasks.Component.GeneralBattle.battle_wait import (
+    OptionPrepareDefault, battle_wait_options, battle_wait_strategy,
+)
 
 
 from module.logger import logger
@@ -198,8 +200,6 @@ class ScriptTask(GeneralBattle, GameUi, SwitchSoul, RealmRaidAssets):
                     self.click(self.I_FROG_RAID)
                     time.sleep(random.uniform(0.5, 1.0))
                     continue
-        # 判断是不是锁定阵容
-        self.ensure_lock(con.general_battle_config.lock_team_enable)
         # 判断是否是呱太活动
         frog = self.is_frog(True)
         if frog:
@@ -248,24 +248,36 @@ class ScriptTask(GeneralBattle, GameUi, SwitchSoul, RealmRaidAssets):
                     break
             # 判断是不是左上角第一个
             lock_before = con.general_battle_config.lock_team_enable
-            if index == 1:
-                logger.info('Now is the first one')
-                if con.raid_config.exit_four:
-                    logger.info('Exit four enable')
-                    self.fire(index)
-                    self.run_general_battle_back(con.general_battle_config, exit_four=True)
-                    self.fire(index)
-                    self.run_general_battle_back(con.general_battle_config, exit_four=True)
-                    self.fire(index)
-                    self.run_general_battle_back(con.general_battle_config, exit_four=True)
-                    self.fire(index)
-                    self.run_general_battle_back(con.general_battle_config, exit_four=True)
-            elif self.check_medal_is_frog(frog, medal, index):
-                # 如果挑战的这只是呱太的话，就要把锁定改为不锁定
-                con.general_battle_config.lock_team_enable = False
-            self.fire(index)
-            last_battle = self.run_general_battle(con.general_battle_config)
-            if lock_before:
+            try:
+                if index == 1:
+                    logger.info('Now is the first one')
+                    if con.raid_config.exit_four:
+                        logger.info('Exit four enable')
+                        # 退四的 4 次试探必须保持不锁阵容，锁定阵容会自动准备/进战斗。
+                        self.ensure_lock(False)
+                        con.general_battle_config.lock_team_enable = False
+                        self.fire(index)
+                        self.run_general_battle_back(con.general_battle_config, exit_four=True)
+                        self.fire(index)
+                        self.run_general_battle_back(con.general_battle_config, exit_four=True)
+                        self.fire(index)
+                        self.run_general_battle_back(con.general_battle_config, exit_four=True)
+                        self.fire(index)
+                        self.run_general_battle_back(con.general_battle_config, exit_four=True)
+                    # 左上角退四后的实战，以及未开退四时的左上角，同样锁定阵容省掉准备点击。
+                    self.ensure_lock(True)
+                    con.general_battle_config.lock_team_enable = True
+                elif self.check_medal_is_frog(frog, medal, index):
+                    # 如果挑战的这只是呱太的话，就要把锁定改为不锁定
+                    self.ensure_lock(False)
+                    con.general_battle_config.lock_team_enable = False
+                else:
+                    # 其他位置直接锁定阵容：游戏自动准备，battle_before/battle_wait 都不再点准备。
+                    self.ensure_lock(True)
+                    con.general_battle_config.lock_team_enable = True
+                self.fire(index)
+                last_battle = self.run_general_battle(con.general_battle_config)
+            finally:
                 con.general_battle_config.lock_team_enable = lock_before
             # 检查是否每三次领一个奖励
             if self.reward_detect_click(False):
@@ -687,8 +699,13 @@ class ScriptTask(GeneralBattle, GameUi, SwitchSoul, RealmRaidAssets):
                          method="Template matching",
                          file="./tasks/RyouToppa/dev/loser_sign_1.png")
 
-    @battle_wait_strategy()
     def battle_wait(self, *args, **kwargs):
+        lock_team = bool(self.config.realm_raid.general_battle_config.lock_team_enable)
+        with battle_wait_options(prepare=OptionPrepareDefault(lock_team=lock_team)):
+            return self._battle_wait_configured(*args, **kwargs)
+
+    @battle_wait_strategy()
+    def _battle_wait_configured(self, *args, **kwargs):
         return self.battle_wait_with_strategy(*args, **kwargs)
 
 
