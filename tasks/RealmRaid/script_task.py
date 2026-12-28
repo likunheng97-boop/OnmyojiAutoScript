@@ -205,6 +205,9 @@ class ScriptTask(GeneralBattle, GameUi, SwitchSoul, RealmRaidAssets):
         if frog:
             logger.info(f'Frog raid')
 
+        # 跟踪本任务实际设置的阵容锁定状态；状态不变时跳过 ensure_lock 的额外截图，
+        # 识别完票数后即可直接选择下一个目标。
+        game_lock_state = None
 
         # 开始循环
         success = True
@@ -254,7 +257,9 @@ class ScriptTask(GeneralBattle, GameUi, SwitchSoul, RealmRaidAssets):
                     if con.raid_config.exit_four:
                         logger.info('Exit four enable')
                         # 退四的 4 次试探必须保持不锁阵容，锁定阵容会自动准备/进战斗。
-                        self.ensure_lock(False)
+                        if game_lock_state is not False:
+                            self.ensure_lock(False)
+                            game_lock_state = False
                         con.general_battle_config.lock_team_enable = False
                         self.fire(index)
                         self.run_general_battle_back(con.general_battle_config, exit_four=True)
@@ -265,17 +270,23 @@ class ScriptTask(GeneralBattle, GameUi, SwitchSoul, RealmRaidAssets):
                         self.fire(index)
                         self.run_general_battle_back(con.general_battle_config, exit_four=True)
                     # 左上角退四后的实战，以及未开退四时的左上角，同样锁定阵容省掉准备点击。
-                    self.ensure_lock(True)
+                    if game_lock_state is not True:
+                        self.ensure_lock(True)
+                        game_lock_state = True
                     con.general_battle_config.lock_team_enable = True
                 elif self.check_medal_is_frog(frog, medal, index):
                     # 如果挑战的这只是呱太的话，就要把锁定改为不锁定
-                    self.ensure_lock(False)
+                    if game_lock_state is not False:
+                        self.ensure_lock(False)
+                        game_lock_state = False
                     con.general_battle_config.lock_team_enable = False
                 else:
                     # 其他位置直接锁定阵容：游戏自动准备，battle_before/battle_wait 都不再点准备。
-                    self.ensure_lock(True)
+                    if game_lock_state is not True:
+                        self.ensure_lock(True)
+                        game_lock_state = True
                     con.general_battle_config.lock_team_enable = True
-                self.fire(index)
+                self.fire(index, refresh=False)
                 last_battle = self.run_general_battle(con.general_battle_config)
             finally:
                 con.general_battle_config.lock_team_enable = lock_before
@@ -603,14 +614,16 @@ class ScriptTask(GeneralBattle, GameUi, SwitchSoul, RealmRaidAssets):
         self.device.click(x=random.randint(x, x + w), y=random.randint(y, y + h),
                           control_name=control_name)
 
-    def fire(self, order: int):
+    def fire(self, order: int, refresh: bool = True):
         """
         挑战
         :param order:  第几个
+        :param refresh: True 时先重新截图；False 复用调用方刚拍的截图（退四等待后必须用 True）
         :return:
         """
-        # 退四等待结束后上一张截图已过期；先刷新再认标题锚点，避免无目标地点一次 clear_reward。
-        self.screenshot()
+        # 退四等待结束后上一张截图已过期；普通流程复用刚识别票数的截图，避免多余截图拖慢选人。
+        if refresh:
+            self.screenshot()
         retry_clean = 0
         while not self.appear(self.I_RR_PERSON):
             if retry_clean >= 20:
@@ -640,15 +653,14 @@ class ScriptTask(GeneralBattle, GameUi, SwitchSoul, RealmRaidAssets):
 
         click = self.partition[order - 1]
 
-        # 进攻循环
+        # 进攻循环：进入时复用刚验证标题的当前截图；每次点击并等待后再截图。
         while 1:
-            self.screenshot()
-
             # 双重保险：如果在进攻阶段又弹出了窗口，也把它关掉
             if self.appear(self.I_FRESH_ENSURE):
                 logger.info("Refresh popup blocking attack! Clicking CANCEL.")
                 self._random_click_in(515, 445, 30, 30, control_name='fresh_cancel')
                 time.sleep(random.uniform(0.8, 1.4))
+                self.screenshot()
                 continue
 
             if not self.appear(self.I_RR_PERSON, threshold=0.8):
@@ -657,14 +669,17 @@ class ScriptTask(GeneralBattle, GameUi, SwitchSoul, RealmRaidAssets):
             if self.appear(self.I_SOUL_RAID):
                 self.click(self.I_SOUL_RAID)
                 time.sleep(random.uniform(0.8, 1.6))
+                self.screenshot()
                 continue
             if self.appear(self.I_FIRE):
                 self.click(self.I_FIRE)
                 time.sleep(random.uniform(0.5, 1.0))
+                self.screenshot()
                 continue
-            # 原 self.click(click, interval=1.8)：1.8s 固定节流；改为点击 + 随机等待
+            # 选人后约 0.5s 再点进攻（0.3~0.5s 随机等待 + 截图/识别开销）。
             self.click(click)
-            time.sleep(random.uniform(1.2, 2.2))
+            time.sleep(random.uniform(0.3, 0.5))
+            self.screenshot()
             continue
 
         logger.info(f'Click fire {order} success')

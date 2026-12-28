@@ -377,6 +377,8 @@ class PerBattleInterrupt:
 class PerBattleSuccess:
     click_stage_1: RuleClickExclude | None = None
     click_stage_2: RuleClickExclude | None = None
+    # 点完胜利鼓（出奖励）后，首次点击退出奖励前额外等待一次，避免奖励动画未稳定时多点。
+    reward_exit_delay_pending: bool = False
 
     @classmethod
     def reward_exclude_click(
@@ -1159,6 +1161,7 @@ class BattleWait(BaseTask, GeneralBattleAssets):
             # 现在点一次 + 随机等待。
             self.click(self.I_WIN)
             time.sleep(random.uniform(0.5, 1.0))
+            state.reward_exit_delay_pending = True
             return HookSignal.CONTINUE
         appear_ghost, appear_reward, appear_gold, appear_skin = (
             self.appear(self.I_GREED_GHOST),
@@ -1168,6 +1171,11 @@ class BattleWait(BaseTask, GeneralBattleAssets):
         )
         if not any([appear_ghost, appear_reward, appear_gold, appear_skin]):
             return HookSignal.CONTINUE
+        if state.reward_exit_delay_pending:
+            wait = random.uniform(1.2, 2.4)
+            logger.info(f'Reward shown, wait {wait:.2f}s before first exit click')
+            time.sleep(wait)
+            state.reward_exit_delay_pending = False
         logger.info('Win battle')
         timer = Timer(20).start()
         while 1:
