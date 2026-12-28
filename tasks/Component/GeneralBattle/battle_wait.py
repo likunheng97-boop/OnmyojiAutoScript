@@ -1191,6 +1191,9 @@ class BattleWait(BaseTask, GeneralBattleAssets):
                     # 有一定的概率专门点击具体的奖励物品
                     x, y = state.click_stage_2.coord_in_excluded(None)
                     self.device.click(x=x, y=y, control_name='reward_item')
+                    # 误点奖励物品后也给详情弹窗留出出现时间；否则下一轮只隔一次截图
+                    # 就会再点，日志实测形成约 0.28~0.31s 的快速二连击。
+                    time.sleep(random.uniform(1.1, 1.9))
                     continue
                 # 原 interval=1.5 固定节流：2026-12-21 日志 reward_exclude_click_2
                 # 44~51% 卡在 1.8s 一档（1.5s 节流 + 0.3s 截图）。改显式点击 + 随机等待。
