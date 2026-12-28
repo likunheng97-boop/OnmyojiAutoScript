@@ -58,6 +58,16 @@ C_SETTLE_CONTINUE = RuleClick(roi_front=(720, 645, 200, 70),
                               roi_back=(720, 645, 200, 70),
                               name="settle_continue")
 
+# 未知页面恢复的等待与点击上限：等待区间刻意放宽，所有恢复动作都有真正的点击次数上限。
+# 超限交给异常处理走重开，而不是在关不掉的弹窗/结算页上继续无效点击。
+UNKNOWN_CONFIRM_WAIT_RANGE = (1.0, 2.5)
+UNKNOWN_CLOSE_WAIT_RANGE = (0.8, 2.0)
+UNKNOWN_SETTLE_WAIT_RANGE = (1.8, 4.8)
+UNKNOWN_SAFE_CLICK_WAIT_RANGE = (2.5, 5.5)
+UNKNOWN_MAX_CLOSE_ATTEMPTS = 6
+UNKNOWN_MAX_SETTLE_ATTEMPTS = 3
+UNKNOWN_MAX_SAFE_CLICK_ATTEMPTS = 3
+
 
 class GameUi(BaseTask, GameUiAssets):
     ui_current: Page = None
@@ -146,14 +156,13 @@ class GameUi(BaseTask, GameUiAssets):
             self.device.get_orientation()
 
         timeout = Timer(10, count=20).start()
-        # 未知页面的关闭尝试预算。原实现每"成功"点到一次关闭按钮就把 timeout 整个重置，
-        # 如果页面上盖着一个未注册的模态弹窗（关闭按钮的模板仍然能匹配上，但点击被弹窗挡住），
-        # 就会在同一个按钮上无限空转，直到 device 的点击看门狗抛 GameTooManyClickError。
-        # 见 log/error/1791533030319。
-        # 预算用尽后不再重置 timeout，让它正常到期并抛出 GamePageUnknownError，
+        # 未知页面的关闭尝试预算。原实现每"成功"点到一次关闭按钮就重置 timeout，
+        # 遇到关不掉的模态弹窗会一直重复点到看门狗抛 GameTooManyClickError。
+        # 现在各类恢复动作都有真正的点击次数上限，超限抛 GamePageUnknownError，
         # 交由 script.py 的异常处理走 Restart，而不是继续做无效点击。
         close_attempt = 0
-        max_close_attempt = 6
+        settle_attempt = 0
+        unknown_click_attempt = 0
         # 未知页面时"戳一下安全处"之前先空转刷新的次数。见下方 else 分支的说明：
         # 页面判定失败常常只是淡出动画未播完，此时乱戳会点进庭院的功能入口。
         stale_refresh = 0
@@ -173,13 +182,13 @@ class GameUi(BaseTask, GameUiAssets):
                     self.ui_current = page
                     return page
             # Try to close unknown page
+            # 最后一次点击若已生效，下一轮会在上面的已知页面判定里直接返回；仍未知则到上限退出。
+            if close_attempt >= UNKNOWN_MAX_CLOSE_ATTEMPTS:
+                logger.warning(f'Unknown page not closed after {close_attempt} close attempts, give up')
+                break
             if self.try_close_unknown_page():
                 close_attempt += 1
-                if close_attempt <= max_close_attempt:
-                    timeout = Timer(10, count=20).start()
-                else:
-                    logger.warning(f'Unknown page not closed after {max_close_attempt} close attempts, '
-                                   f'stop resetting timeout')
+                timeout = Timer(10, count=20).start()
             else:
                 # entirely unknown page, click safe random area
                 # 但 C_REWARD_1/C_REWARD_3 是为战斗结算界面准备的"安全空地"，
@@ -199,7 +208,11 @@ class GameUi(BaseTask, GameUiAssets):
                 # 但在乱戳之前，先看是不是「点击屏幕继续 / 再次挑战」这种点一下就走的
                 # 结算界面：它同样不属于任何 ui page，靠 random_click() 点不掉，
                 # 会让启动阶段的 ui_get_current_page 直接判 GamePageUnknownError。
+                if settle_attempt >= UNKNOWN_MAX_SETTLE_ATTEMPTS:
+                    logger.warning(f'Unknown page still not recognized after {settle_attempt} settle clicks, give up')
+                    break
                 if self._click_settle_continue():
+                    settle_attempt += 1
                     continue
                 if stale_refresh < max_stale_refresh:
                     stale_refresh += 1
@@ -207,8 +220,13 @@ class GameUi(BaseTask, GameUiAssets):
                     self.screenshot()
                     sleep(0.4)
                     continue
+                if unknown_click_attempt >= UNKNOWN_MAX_SAFE_CLICK_ATTEMPTS:
+                    logger.warning(f'Unknown page still not recognized after {unknown_click_attempt} safe clicks, give up')
+                    break
                 logger.info('Unknown page, click a safe random area')
-                self.click(random_click(), interval=4)
+                self.click(random_click())
+                unknown_click_attempt += 1
+                sleep(random.uniform(*UNKNOWN_SAFE_CLICK_WAIT_RANGE))
             # wait to ui
             sleep(0.3)
             app_check()
@@ -243,8 +261,10 @@ class GameUi(BaseTask, GameUiAssets):
             return False
         if '点击屏幕继续' in text or '点击继续' in text or '再次挑战' in text:
             logger.info(f'未知页面识别到结算界面，点击继续 ({text[:16]})')
-            self.click(C_SETTLE_CONTINUE, interval=1)
-            sleep(1)
+            self.click(C_SETTLE_CONTINUE)
+            wait = random.uniform(*UNKNOWN_SETTLE_WAIT_RANGE)
+            logger.info(f'结算界面点击后等待 {wait:.2f}s 再重新识别页面')
+            sleep(wait)
             return True
         return False
 
@@ -308,6 +328,7 @@ class GameUi(BaseTask, GameUiAssets):
         timeout_timer = Timer(timeout).start()
         confirm_timer = Timer(confirm_wait, count=int(confirm_wait // 0.5)).start()
         close_unknown_timer = Timer(3).start()
+        close_attempt = 0
         # 构建路径映射
         path_dict = self.build_reverse_path_dict(destination)
 
@@ -330,7 +351,11 @@ class GameUi(BaseTask, GameUiAssets):
             found = self._execute_path(path, timeout_timer)
             if not found:
                 if close_unknown_timer.reached_and_reset():
-                    self.try_close_unknown_page(skip_screenshot=False)
+                    if close_attempt >= UNKNOWN_MAX_CLOSE_ATTEMPTS:
+                        logger.warning(f'Cannot goto page[{destination}]: unknown-page close attempts exhausted')
+                        return False
+                    if self.try_close_unknown_page(skip_screenshot=False):
+                        close_attempt += 1
                     self.ui_current = None
         else:
             logger.error(f'Cannot goto page[{destination}], timeout[{timeout}s] reached')
@@ -365,13 +390,17 @@ class GameUi(BaseTask, GameUiAssets):
         if ('邀请队友' in text and '继续' in text) or ('加入' in text and '继续' in text):
             logger.warning(f'Invite-continue dialog on unknown page: {text}, click OK')
             self.click(C_CONFIRM_EXIT_OK)
-            sleep(0.8)
+            wait = random.uniform(*UNKNOWN_CONFIRM_WAIT_RANGE)
+            logger.info(f'未知页面确认弹窗点击后等待 {wait:.2f}s')
+            sleep(wait)
             return True
         if '确认退出' not in text:
             return False
         logger.warning(f'Blocking confirm dialog on unknown page: {text}, click OK')
         self.click(C_CONFIRM_EXIT_OK)
-        sleep(0.8)
+        wait = random.uniform(*UNKNOWN_CONFIRM_WAIT_RANGE)
+        logger.info(f'未知页面确认弹窗点击后等待 {wait:.2f}s')
+        sleep(wait)
         return True
 
     def try_close_unknown_page(self, skip_screenshot: bool = True):
@@ -385,9 +414,13 @@ class GameUi(BaseTask, GameUiAssets):
             return True
         timer = Timer(None).start()
         for close in self.ui_close:
-            if self.appear_then_click(close, interval=1.5):
+            if self.appear(close):
+                self.click(close)
+                wait = random.uniform(*UNKNOWN_CLOSE_WAIT_RANGE)
                 logger.warning('Trying to switch to supported page')
                 logger.info(f'[{timer.current():.1f}s]Click {close} on {self.ui_current} success')
+                logger.info(f'未知页面关闭按钮点击后等待 {wait:.2f}s')
+                sleep(wait)
                 return True
         return False
 

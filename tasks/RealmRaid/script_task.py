@@ -597,6 +597,8 @@ class ScriptTask(GeneralBattle, GameUi, SwitchSoul, RealmRaidAssets):
         :param order:  第几个
         :return:
         """
+        # 退四等待结束后上一张截图已过期；先刷新再认标题锚点，避免无目标地点一次 clear_reward。
+        self.screenshot()
         retry_clean = 0
         while not self.appear(self.I_RR_PERSON):
             if retry_clean >= 20:
