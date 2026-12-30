@@ -18,6 +18,7 @@ from tasks.BondlingFairyland.config_battle import BattleConfig
 from tasks.BondlingFairyland.general_invite import GeneralInvite
 from tasks.Component.GeneralBattle.assets import GeneralBattleAssets
 from tasks.Component.GeneralBattle.config_general_battle import GeneralBattleConfig
+from tasks.Component.GeneralInvite.general_invite import pause_after_invite_click
 from tasks.Component.GeneralRoom.general_room import GeneralRoom
 from tasks.Component.SwitchSoul.switch_soul import SwitchSoul, switch_parser
 from tasks.GameUi.game_ui import GameUi
@@ -779,9 +780,11 @@ class ScriptTask(GameUi, GeneralInvite, GeneralRoom, BondlingBattle, SwitchSoul,
             return False
         logger.info('Click accept')
 
-        accept_timer = Timer(5)
+        # 每个确认按钮点击后有随机停顿；旧 5 秒预算可能不够走完弹窗链。
+        accept_timer = Timer(12)
         accept_timer.start()
         logger.info("识别到队长邀请，准备点击接受....")
+        recent_click_pauses = []
         while 1:
             self.screenshot()
 
@@ -798,12 +801,16 @@ class ScriptTask(GameUi, GeneralInvite, GeneralRoom, BondlingBattle, SwitchSoul,
                 logger.info("已经在战斗场景中")
                 return False
             if self.appear_then_click(self.I_I_NO_DEFAULT, interval=1):
+                pause_after_invite_click(recent_click_pauses)
                 continue
             if self.appear_then_click(self.I_GI_SURE, interval=1):
+                pause_after_invite_click(recent_click_pauses)
                 continue
             if self.appear_then_click(self.I_I_ACCEPT_DEFAULT, interval=1):
+                pause_after_invite_click(recent_click_pauses)
                 continue
             if self.appear_then_click(self.I_I_ACCEPT, interval=1):
+                pause_after_invite_click(recent_click_pauses)
                 continue
         return True
 

@@ -2,6 +2,7 @@
 # @author runhey
 # github https://github.com/runhey
 from time import sleep
+import random
 import numpy as np
 
 from enum import Enum
@@ -14,6 +15,25 @@ from tasks.Component.GeneralInvite.assets import GeneralInviteAssets
 from tasks.Component.GeneralInvite.config_invite import InviteConfig, InviteNumber, FindMode
 from tasks.Component.GeneralBattle.assets import GeneralBattleAssets
 from module.logger import logger
+
+# 邀请确认链每轮会截两张图，受 0.3s 截图间隔限制，点击天然约每 0.6s 一次。
+# 每个确认按钮点击后再随机停顿，并让同一轮最多四个按钮的停顿彼此错开，
+# 避免日志里出现 0.602s、0.602s 这种容易辨认的机械节拍。
+INVITE_CLICK_PAUSE_RANGE = (0.45, 1.15)
+INVITE_CLICK_PAUSE_MIN_GAP = 0.08
+INVITE_CLICK_PAUSE_HISTORY = 4
+
+
+def pause_after_invite_click(recent_pauses):
+    """在邀请确认按钮点击后随机停顿，且不与本轮最近使用的停顿取值重复。"""
+    while True:
+        pause = random.uniform(*INVITE_CLICK_PAUSE_RANGE)
+        if all(abs(pause - used) >= INVITE_CLICK_PAUSE_MIN_GAP for used in recent_pauses):
+            break
+    recent_pauses.append(pause)
+    if len(recent_pauses) > INVITE_CLICK_PAUSE_HISTORY:
+        del recent_pauses[0]
+    sleep(pause)
 
 
 class FriendList(str, Enum):
@@ -612,6 +632,7 @@ class GeneralInvite(BaseTask, GeneralInviteAssets):
         if not self.appear(self.I_I_ACCEPT):
             return False
         logger.info('Click accept')
+        recent_click_pauses = []
         while 1:
             self.screenshot()
             if self.is_in_room():
@@ -621,12 +642,16 @@ class GeneralInvite(BaseTask, GeneralInviteAssets):
             if self.appear(GeneralBattleAssets.I_EXIT):
                 return False
             if self.appear_then_click(self.I_I_NO_DEFAULT, interval=1):
+                pause_after_invite_click(recent_click_pauses)
                 continue
             if self.appear_then_click(self.I_GI_SURE, interval=1):
+                pause_after_invite_click(recent_click_pauses)
                 continue
             if self.appear_then_click(self.I_I_ACCEPT_DEFAULT, interval=1):
+                pause_after_invite_click(recent_click_pauses)
                 continue
             if self.appear_then_click(self.I_I_ACCEPT, interval=1):
+                pause_after_invite_click(recent_click_pauses)
                 continue
         return True
 
