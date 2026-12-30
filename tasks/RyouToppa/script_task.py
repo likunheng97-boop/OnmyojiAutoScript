@@ -12,7 +12,9 @@ from tasks.Component.config_base import ConfigBase, Time
 from tasks.GameUi.game_ui import GameUi
 from tasks.GameUi.page import page_realm_raid, page_main, page_kekkai_toppa, page_shikigami_records
 from tasks.RealmRaid.assets import RealmRaidAssets
-from tasks.Component.GeneralBattle.battle_wait import battle_wait_strategy
+from tasks.Component.GeneralBattle.battle_wait import (
+    OptionPrepareDefault, battle_wait_options, battle_wait_strategy,
+)
 
 from module.logger import logger
 from module.exception import TaskEnd
@@ -67,7 +69,7 @@ area_map = (
 )
 
 
-def random_delay(min_value: float = 1.0, max_value: float = 2.0, decimal: int = 1):
+def random_delay(min_value: float = 2.0, max_value: float = 10.0, decimal: int = 1):
     """
     生成一个指定范围内的随机小数
     """
@@ -103,13 +105,27 @@ class ScriptTask(GeneralBattle, GameUi, SwitchSoul, RyouToppaAssets):
         ryou_toppa_start_flag = True
         ryou_toppa_success_penetration = False
         ryou_toppa_admin_flag = False
+        entry_clicks = 0
+        max_entry_clicks = 5
         # 点击突破
         while 1:
             self.screenshot()
-            if self.appear_then_click(RealmRaidAssets.I_REALM_RAID, interval=1):
+            if self.appear(RealmRaidAssets.I_REALM_RAID):
+                if entry_clicks >= max_entry_clicks:
+                    logger.warning('Too many clicks entering RyouToppa, abort')
+                    raise GamePageUnknownError('Too many clicks entering RyouToppa')
+                self.click(RealmRaidAssets.I_REALM_RAID)
+                entry_clicks += 1
+                time.sleep(random.uniform(0.8, 1.8))
                 continue
             if self.appear(self.I_REAL_RAID_REFRESH, threshold=0.8):
-                if self.appear_then_click(self.I_RYOU_TOPPA, interval=1):
+                if self.appear(self.I_RYOU_TOPPA):
+                    if entry_clicks >= max_entry_clicks:
+                        logger.warning('Too many clicks entering RyouToppa, abort')
+                        raise GamePageUnknownError('Too many clicks entering RyouToppa')
+                    self.click(self.I_RYOU_TOPPA)
+                    entry_clicks += 1
+                    time.sleep(random.uniform(0.8, 1.8))
                     continue
             # 攻破阴阳寮，说明寮突已开，则退出
             elif self.appear(self.I_SUCCESS_PENETRATION, threshold=0.8):
@@ -148,12 +164,8 @@ class ScriptTask(GeneralBattle, GameUi, SwitchSoul, RyouToppaAssets):
             logger.info('RyouToppa is 100%')
             self.plan_tomorrow_ryoutoppa()
             raise TaskEnd
-        if self.config.ryou_toppa.general_battle_config.lock_team_enable:
-            logger.info("Lock team.")
-            self.ui_click(self.I_TOPPA_UNLOCK_TEAM, self.I_TOPPA_LOCK_TEAM)
-        else:
-            logger.info("Unlock team.")
-            self.ui_click(self.I_TOPPA_LOCK_TEAM, self.I_TOPPA_UNLOCK_TEAM)
+        # 寮突破默认全程锁定阵容，不再保留解锁分支。
+        self.ensure_lock()
         # --------------------------------------------------------------------------------------------------------------
         # 开始突破
         # --------------------------------------------------------------------------------------------------------------
@@ -206,6 +218,23 @@ class ScriptTask(GeneralBattle, GameUi, SwitchSoul, RyouToppaAssets):
         else:
             self.custom_next_run(task='RyouToppa', custom_time=self.config.ryou_toppa.raid_config.next_ryoutoppa_time, time_delta=1)
 
+    def ensure_lock(self):
+        """确保寮突破阵容锁定；点击异常时随机重试，最多 5 次。"""
+        click_count = 0
+        deadline = Timer(20).start()
+        while 1:
+            self.screenshot()
+            if self.appear(self.I_TOPPA_LOCK_TEAM):
+                logger.info('RyouToppa team locked')
+                return
+            if click_count >= 5 or deadline.reached():
+                logger.warning('RyouToppa lock team failed')
+                raise GamePageUnknownError('RyouToppa lock team failed')
+            if self.appear(self.I_TOPPA_UNLOCK_TEAM):
+                self.click(self.I_TOPPA_UNLOCK_TEAM)
+                click_count += 1
+                time.sleep(random.uniform(0.8, 1.6))
+
     def start_ryou_toppa(self):
         """
         开启寮突破
@@ -214,21 +243,32 @@ class ScriptTask(GeneralBattle, GameUi, SwitchSoul, RyouToppaAssets):
         # 点击寮突
         while 1:
             self.screenshot()
-            if self.appear_then_click(self.I_SELECT_RYOU_BUTTON, interval=1):
+            if self.appear(self.I_SELECT_RYOU_BUTTON):
+                self.click(self.I_SELECT_RYOU_BUTTON)
+                time.sleep(random.uniform(0.8, 1.6))
                 break
         logger.info(f'Click {self.I_SELECT_RYOU_BUTTON.name}')
 
         # 选择第一个寮
         while 1:
             self.screenshot()
-            if self.appear_then_click(self.I_GUILD_ORDERS_REWARDS, action=self.C_SELECT_FIRST_RYOU, interval=1):
+            if self.appear(self.I_GUILD_ORDERS_REWARDS):
+                self.click(self.C_SELECT_FIRST_RYOU)
+                time.sleep(random.uniform(0.8, 1.6))
                 break
         logger.info(f'Click {self.C_SELECT_FIRST_RYOU.name}')
 
         # 点击开始突入
+        click_count = 0
         while 1:
             self.screenshot()
-            if self.appear_then_click(self.I_START_TOPPA_BUTTON, interval=1):
+            if self.appear(self.I_START_TOPPA_BUTTON):
+                if click_count >= 5:
+                    logger.warning('RyouToppa start button click limit reached')
+                    raise GamePageUnknownError('RyouToppa start button click limit reached')
+                self.click(self.I_START_TOPPA_BUTTON)
+                click_count += 1
+                time.sleep(random.uniform(1.0, 2.0))
                 continue
             # 出现寮奖励， 说明寮突已开
             if self.appear(self.I_RYOU_REWARD, threshold=0.8):
@@ -278,8 +318,7 @@ class ScriptTask(GeneralBattle, GameUi, SwitchSoul, RyouToppaAssets):
         return True
 
     def flush_area_cache(self):
-        time.sleep(2)
-        duration = 0.352
+        time.sleep(random.uniform(1.0, 2.0))
         count = random.randint(1, 3)
         for i in range(count):
             # 测试过很多次 win32api, win32gui 的 MOUSEEVENTF_WHEEL, WM_MOUSEWHEEL
@@ -289,9 +328,10 @@ class ScriptTask(GeneralBattle, GameUi, SwitchSoul, RyouToppaAssets):
             safe_pos_y = random.randint(320, 540)
             p1 = (safe_pos_x, safe_pos_y)
             p2 = (safe_pos_x, safe_pos_y - 101)
+            duration = round(random.uniform(0.28, 0.43), 3)
             logger.info('Swipe %s -> %s, %s ' % (point2str(*p1), point2str(*p2), duration))
             self.device.swipe_adb(p1, p2, duration=duration)
-            time.sleep(2)
+            time.sleep(random.uniform(1.2, 2.4))
 
     def attack_area(self, index: int):
         """
@@ -311,31 +351,46 @@ class ScriptTask(GeneralBattle, GameUi, SwitchSoul, RyouToppaAssets):
         # # 点击攻击区域，等待攻击按钮出现。
         # self.ui_click(rcl, stop=RealmRaidAssets.I_FIRE, interval=2)
         # 塔塔开！
-        click_failure_count = 0
+        click_count = 0
+        max_clicks = 5
+        next_fire_click = 0.0
+        next_area_click = 0.0
         while True:
             self.screenshot()
-            if click_failure_count >= 5:
-                logger.warning("Click failure, check your click position")
-                return False
             if not self.appear(self.I_TOPPA_RECORD, threshold=0.85):
-                time.sleep(1)
+                time.sleep(random.uniform(0.6, 1.2))
                 self.screenshot()
                 if self.appear(self.I_TOPPA_RECORD, threshold=0.85):
                     continue
                 logger.info("Start attach area [%s]" % str(index + 1))
-                return self.run_general_battle(config=self.config.ryou_toppa.general_battle_config)
+                battle_config = self.config.ryou_toppa.general_battle_config.model_copy(
+                    update={'lock_team_enable': True})
+                return self.run_general_battle(config=battle_config)
 
-            if self.appear_then_click(RealmRaidAssets.I_FIRE, interval=2, threshold=0.8):
-                click_failure_count += 1
+            if click_count >= max_clicks:
+                logger.warning("Click failure, check your click position")
+                return False
+
+            now = time.time()
+            if self.appear(RealmRaidAssets.I_FIRE, threshold=0.8):
+                if now >= next_fire_click:
+                    self.click(RealmRaidAssets.I_FIRE)
+                    click_count += 1
+                    next_fire_click = now + random.uniform(1.5, 3.0)
+                    next_area_click = max(next_area_click, now + random.uniform(2.5, 4.5))
                 continue
-            if self.click(rcl, interval=5):
-                # https://github.com/runhey/OnmyojiAutoScript/issues/1748
-                time.sleep(random.uniform(0, 0.3))
-                click_failure_count += 1
-                continue
+            if now >= next_area_click:
+                self.click(rcl)
+                click_count += 1
+                next_area_click = now + random.uniform(3.0, 6.0)
+            continue
+
+    def battle_wait(self, *args, **kwargs):
+        with battle_wait_options(prepare=OptionPrepareDefault(lock_team=True)):
+            return self._battle_wait_configured(*args, **kwargs)
 
     @battle_wait_strategy()
-    def battle_wait(self, *args, **kwargs):
+    def _battle_wait_configured(self, *args, **kwargs):
         return self.battle_wait_with_strategy(*args, **kwargs)
 
 
