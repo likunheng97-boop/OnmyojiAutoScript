@@ -1,4 +1,7 @@
 # from module.base.button import Button
+import random
+import time
+
 from module.base.decorator import cached_property
 from module.base.timer import Timer
 from module.base.utils import *
@@ -10,6 +13,12 @@ from module.device.method.adb import Adb
 from module.device.method.scrcpy import Scrcpy
 from module.device.method.windows import Window
 from module.logger import logger
+
+# 旧循环会复用同一张截图连续点击，日志里出现过 0.16s 连点两处、0.602s 固定按钮链。
+# 在真实点击的底层统一兜底：两次物理点击至少间隔 0.75~1.35s，并避免连续两次
+# 抽到几乎相同的间隔，以免在高层的随机等待失效时又形成固定节拍。
+HUMAN_CLICK_GAP_RANGE = (0.75, 1.35)
+HUMAN_CLICK_GAP_MIN_CHANGE = 0.06
 
 
 class Control(Minitouch, Adb, Scrcpy, Window):
@@ -60,6 +69,21 @@ class Control(Minitouch, Adb, Scrcpy, Window):
     #     )
     #     method(x, y)
 
+    def _wait_human_click_gap(self):
+        next_click_at = getattr(self, '_human_click_next_at', 0.0)
+        wait = next_click_at - time.monotonic()
+        if wait > 0:
+            time.sleep(wait)
+
+    def _schedule_human_click_gap(self):
+        previous = getattr(self, '_human_click_previous_gap', None)
+        while True:
+            gap = random.uniform(*HUMAN_CLICK_GAP_RANGE)
+            if previous is None or abs(gap - previous) >= HUMAN_CLICK_GAP_MIN_CHANGE:
+                break
+        self._human_click_previous_gap = gap
+        self._human_click_next_at = time.monotonic() + gap
+
     def click(self, x: int, y: int, control_check=True, control_name='Click') -> None:
         """
 
@@ -69,6 +93,7 @@ class Control(Minitouch, Adb, Scrcpy, Window):
         :param control_check:
         :return:
         """
+        self._wait_human_click_gap()
         if control_check:
             self.handle_control_check(control_name)
         x, y = ensure_int(x, y)
@@ -79,7 +104,10 @@ class Control(Minitouch, Adb, Scrcpy, Window):
             self.config.script.device.control_method,
             self.click_adb
         )
-        method(x, y)
+        try:
+            method(x, y)
+        finally:
+            self._schedule_human_click_gap()
 
 
     def multi_click(self, button, n, interval=(0.1, 0.2)):

@@ -233,6 +233,8 @@ class GeneralInvite(BaseTask, GeneralInviteAssets):
         现在：最多点 max_click 次；点不动就把 False 返回给 run_invite，
         由上层走「邀请失败」的正常分支，而不是被看门狗打死。
         """
+        # 开战前先停顿再截图确认，既避免刚处理完结算就秒点开战，也不拿旧截图点目标。
+        sleep(random.uniform(0.35, 0.85))
         clicked = 0
         timer = Timer(20).start()
         while 1:
@@ -250,12 +252,12 @@ class GeneralInvite(BaseTask, GeneralInviteAssets):
             if self.appear(self.I_FIRE, threshold=0.7):
                 self.click(self.I_FIRE)
                 clicked += 1
-                sleep(1.2)
+                sleep(random.uniform(0.9, 1.55))
                 continue
             if self.appear(self.I_FIRE_SEA, threshold=0.7):
                 self.click(self.I_FIRE_SEA)
                 clicked += 1
-                sleep(1.2)
+                sleep(random.uniform(0.9, 1.55))
                 continue
             sleep(0.3)
 
@@ -547,6 +549,7 @@ class GeneralInvite(BaseTask, GeneralInviteAssets):
         :return:
         """
         logger.info('Invite again')
+        recent_click_pauses = []
         # 判断是否进入界面
         while 1:
             self.screenshot()
@@ -560,6 +563,7 @@ class GeneralInvite(BaseTask, GeneralInviteAssets):
                 if self.appear(self.I_I_DEFAULT):
                     break
                 if self.appear_then_click(self.I_I_NO_DEFAULT, interval=1):
+                    pause_after_invite_click(recent_click_pauses)
                     continue
         else:
             logger.info('Click no default invite')
@@ -568,6 +572,7 @@ class GeneralInvite(BaseTask, GeneralInviteAssets):
                 if self.appear(self.I_I_NO_DEFAULT):
                     break
                 if self.appear_then_click(self.I_I_DEFAULT, interval=1):
+                    pause_after_invite_click(recent_click_pauses)
                     continue
 
         # 点击确认
@@ -577,6 +582,7 @@ class GeneralInvite(BaseTask, GeneralInviteAssets):
             if not self.appear(self.I_GI_SURE):
                 break
             if self.appear_then_click(self.I_GI_SURE):
+                pause_after_invite_click(recent_click_pauses)
                 continue
 
     def check_and_invite(self, default_invite: bool=True) -> bool:
@@ -587,6 +593,7 @@ class GeneralInvite(BaseTask, GeneralInviteAssets):
         """
         if not self.appear(self.I_GI_SURE):
             return False
+        recent_click_pauses = []
 
         if default_invite:
             # 有可能是挑战失败的
@@ -602,6 +609,7 @@ class GeneralInvite(BaseTask, GeneralInviteAssets):
                     if self.appear(self.I_I_DEFAULT):
                         break
                     if self.appear_then_click(self.I_I_NO_DEFAULT, interval=1):
+                        pause_after_invite_click(recent_click_pauses)
                         continue
                     if timeout.reached():
                         logger.warning('Click default invite timeout, dialog may be closing')
@@ -617,6 +625,7 @@ class GeneralInvite(BaseTask, GeneralInviteAssets):
             if not self.appear(self.I_GI_SURE):
                 break
             if self.appear_then_click(self.I_GI_SURE, interval=1):
+                pause_after_invite_click(recent_click_pauses)
                 continue
             if timeout.reached():
                 logger.warning('Click invite ensure timeout')
