@@ -20,6 +20,16 @@ from tasks.Component.config_base import TimeDelta
 script_app = APIRouter()
 
 
+def get_schedule_or_idle(config) -> dict:
+    """读取调度计划；实例没有任何启用任务时返回空闲计划，不抛异常断开连接。"""
+    config.update_scheduler()
+    if not config.pending_task and not config.waiting_task:
+        config.task = None
+        return config.get_schedule_data()
+    config.get_next()
+    return config.get_schedule_data()
+
+
 @script_app.get('/test')
 async def script_test():
     return 'success'
@@ -166,8 +176,7 @@ async def sync_next_run(script_name: str, task: str, target_dt: str):
     target = datetime.strptime(target_dt, '%Y-%m-%d %H:%M:%S') if target_dt else None
     config.task_delay(task=task, success=True, target=target)
     script_process = mm.script_process[script_name]
-    config.get_next()
-    await script_process.broadcast_state({"schedule": config.get_schedule_data()})
+    await script_process.broadcast_state({"schedule": get_schedule_or_idle(config)})
     return True
 
 
@@ -382,8 +391,7 @@ async def websocket_endpoint(websocket: WebSocket, script_name: str):
     try:
         await script_process.send_json(websocket, {"state": script_process.state})
         config = mm.config_cache(script_name)
-        config.get_next()
-        await script_process.send_json(websocket, {"schedule": config.get_schedule_data()})
+        await script_process.send_json(websocket, {"schedule": get_schedule_or_idle(config)})
 
         while True:
             # 初次进入，广播state schedule
@@ -392,8 +400,7 @@ async def websocket_endpoint(websocket: WebSocket, script_name: str):
                 await script_process.broadcast_state({"state": script_process.state})
             elif data == 'get_schedule':
                 config = mm.config_cache(script_name)
-                config.get_next()
-                await script_process.broadcast_state({"schedule": config.get_schedule_data()})
+                await script_process.broadcast_state({"schedule": get_schedule_or_idle(config)})
             elif data == 'start':
                 await script_process.start()
             elif data == 'stop':
