@@ -9,6 +9,7 @@ from cached_property import cached_property
 from datetime import datetime
 from datetime import timedelta, time
 from module.base.timer import Timer
+from module.atom.ocr import RuleOcr
 from module.exception import TaskEnd
 from module.logger import logger
 from tasks.BondlingFairyland.assets import BondlingFairylandAssets
@@ -24,6 +25,16 @@ from tasks.Component.SwitchSoul.switch_soul import SwitchSoul, switch_parser
 from tasks.GameUi.game_ui import GameUi
 from tasks.GameUi.page import page_main, page_bondling_fairyland, page_shikigami_records, page_mall
 from tasks.RichMan.assets import RichManAssets
+
+
+O_BONDLING_PLATE_LIMIT = RuleOcr(
+    roi=(390, 245, 500, 100),
+    area=(390, 245, 500, 100),
+    mode="Full",
+    method="Default",
+    keyword="达到数量",
+    name="bondling_plate_limit",
+)
 
 
 class BondlingNumberMax(Exception):
@@ -103,8 +114,7 @@ class ScriptTask(GameUi, GeneralInvite, GeneralRoom, BondlingBattle, SwitchSoul,
                     if self.appear(self.I_GI_IN_ROOM):
                         return True
                     # 求援后可能出现式盘数量上限确认弹窗
-                    if self.appear_then_click(self.I_UI_CONFIRM, interval=1):
-                        sleep(random.uniform(0.8, 1.5))
+                    if self.handle_bondling_tip(confirm=True):
                         continue
                     if click_count >= 6:
                         logger.error('Click fire failed')
@@ -321,6 +331,10 @@ class ScriptTask(GameUi, GeneralInvite, GeneralRoom, BondlingBattle, SwitchSoul,
             self.screenshot()
             if self.in_search_ui():
                 break
+            # 式盘达到上限的确认弹窗盖在结契界面上时，返回键点击会被它拦截；
+            # 退出路径要点“取消”，不能点“确定”把挑战开起来。
+            if self.handle_bondling_tip(confirm=False):
+                continue
             if self.in_catch_ui():
                 self.appear_then_click(self.I_BACK_Y, interval=1)
         logger.info('BondlingFairyland task finished')
@@ -652,6 +666,10 @@ class ScriptTask(GameUi, GeneralInvite, GeneralRoom, BondlingBattle, SwitchSoul,
         click_count = 0
         while 1:
             self.screenshot()
+            # 千咒/万象式盘达到上限时，挑战按钮仍露在弹窗后面。必须先点“确定”
+            # 关闭弹窗，否则会持续点被遮挡的挑战按钮，6 次后被误判为契灵满员。
+            if ScriptTask.handle_bondling_tip(self, confirm=True):
+                continue
             if not self.appear(self.I_BALL_FIRE, threshold=0.7):
                 break
             if click_count >= 6:
@@ -662,10 +680,19 @@ class ScriptTask(GameUi, GeneralInvite, GeneralRoom, BondlingBattle, SwitchSoul,
                 click_count += 1
                 sleep(random.uniform(0.9, 1.6))
                 continue
-            # 某些活动的时候出现 “选择共鸣的阴阳师”
-            if self.appear_then_click(self.I_UI_CONFIRM):
-                sleep(random.uniform(0.8, 1.5))
-                continue
+
+    def handle_bondling_tip(self, confirm: bool) -> bool:
+        """处理式盘数量上限弹窗；正常开战点确定，退出清理点取消。"""
+        # 新版弹窗按钮的模板匹配只有约 0.77/0.63，低于 UI_CONFIRM 的 0.8 阈值；
+        # 先用 OCR 确认是“达到数量”弹窗，再直接点击对应按钮的规则区域。
+        if not self.appear(O_BONDLING_PLATE_LIMIT):
+            return False
+        target = self.I_UI_CONFIRM if confirm else self.I_UI_CANCEL
+        action = 'confirm' if confirm else 'cancel'
+        logger.info(f'Bondling plate cap confirmation detected, click {action}')
+        self.click(target)
+        sleep(random.uniform(0.8, 1.5))
+        return True
 
     def wait_battle(self, wait_time: time) -> bool:
         """
