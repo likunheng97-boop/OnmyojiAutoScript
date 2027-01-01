@@ -19,6 +19,9 @@ from module.logger import logger
 # 抽到几乎相同的间隔，以免在高层的随机等待失效时又形成固定节拍。
 HUMAN_CLICK_GAP_RANGE = (0.75, 1.35)
 HUMAN_CLICK_GAP_MIN_CHANGE = 0.06
+# 日志按毫秒记录点击时间。随机等待仍可能碰撞（实跑出现过两个 1.695s），
+# 因此记录当天已出现的点击间隔，并让新间隔与任何已用间隔至少错开 20ms。
+CLICK_GAP_UNIQUE_GUARD_MS = 20
 
 
 class Control(Minitouch, Adb, Scrcpy, Window):
@@ -84,6 +87,42 @@ class Control(Minitouch, Adb, Scrcpy, Window):
         self._human_click_previous_gap = gap
         self._human_click_next_at = time.monotonic() + gap
 
+    def _wait_unique_click_interval(self) -> float:
+        """在写 Click 日志前顺延几毫秒，确保本次点击间隔当天从未出现过。"""
+        now = time.time()
+        local = time.localtime(now)
+        day = (local.tm_year, local.tm_mon, local.tm_mday)
+        if getattr(self, '_click_interval_day', None) != day:
+            self._click_interval_day = day
+            self._click_interval_seen = set()
+            self._click_interval_last_at = None
+
+        previous = getattr(self, '_click_interval_last_at', None)
+        if previous is None:
+            return now
+        seen = self._click_interval_seen
+        guard = range(-CLICK_GAP_UNIQUE_GUARD_MS, CLICK_GAP_UNIQUE_GUARD_MS + 1)
+        while True:
+            gap_ms = round((now - previous) * 1000)
+            if not any(gap_ms + offset in seen for offset in guard):
+                return now
+            time.sleep(0.002)
+            now = time.time()
+            local = time.localtime(now)
+            current_day = (local.tm_year, local.tm_mon, local.tm_mday)
+            if current_day != day:
+                self._click_interval_day = current_day
+                self._click_interval_seen = set()
+                self._click_interval_last_at = None
+                return now
+
+    def _record_click_interval(self, click_at: float) -> None:
+        """记录本次 Click 日志时间与前一次日志时间的间隔（毫秒）。"""
+        previous = getattr(self, '_click_interval_last_at', None)
+        if previous is not None:
+            self._click_interval_seen.add(round((click_at - previous) * 1000))
+        self._click_interval_last_at = click_at
+
     def click(self, x: int, y: int, control_check=True, control_name='Click') -> None:
         """
 
@@ -97,9 +136,11 @@ class Control(Minitouch, Adb, Scrcpy, Window):
         if control_check:
             self.handle_control_check(control_name)
         x, y = ensure_int(x, y)
+        click_at = self._wait_unique_click_interval()
         logger.info(
             'Click %s @ %s' % (point2str(x, y), control_name)
         )
+        self._record_click_interval(click_at)
         method = self.click_methods.get(
             self.config.script.device.control_method,
             self.click_adb
