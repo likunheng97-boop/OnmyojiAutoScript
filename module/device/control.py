@@ -121,9 +121,13 @@ class Control(Minitouch, Adb, Scrcpy, Window):
             recent_set.add(gap_ms)
         self._click_interval_last_ms = click_ms
 
-    def _log_click_at(self, x: int, y: int, control_name: str, click_ms: int) -> None:
+    def _log_click_at(self, x: int, y: int, control_name: str, click_ms: int,
+                      duration=None) -> None:
         """把 Click 日志时间戳设为去重时采用的毫秒时刻，避免日志写盘抖动造成假重复。"""
-        message = 'Click %s @ %s' % (point2str(x, y), control_name)
+        if duration is None:
+            message = 'Click %s @ %s' % (point2str(x, y), control_name)
+        else:
+            message = 'Click %s @ %s %s' % (point2str(x, y), control_name, duration)
         if not isinstance(logger, logging.Logger):
             logger.info(message)
             return
@@ -135,24 +139,32 @@ class Control(Minitouch, Adb, Scrcpy, Window):
         record.msecs = click_ms % 1000
         logger.handle(record)
 
-    def click(self, x: int, y: int, control_check=True, control_name='Click') -> None:
+    def _begin_click_gesture(self, x: int, y: int, control_name: str,
+                             control_check=True, duration=None):
+        """所有任务点击/长按共用的门禁：最小节奏、间隔窗口去重、日志与录入。"""
+        self._wait_human_click_gap()
+        if control_check:
+            self.handle_control_check(control_name)
+        x, y = ensure_int(x, y)
+        click_ms = self._wait_unique_click_interval()
+        self._log_click_at(x, y, control_name, click_ms, duration=duration)
+        self._record_click_interval(click_ms)
+        return x, y
+
+    def click(self, x: int, y: int, control_check=True, control_name='Click',
+              control_method=None) -> None:
         """
 
         :param control_name:
         :param x:
         :param y:
         :param control_check:
+        :param control_method: 可选，覆盖配置里的点击方式；仍然经过统一点击门禁
         :return:
         """
-        self._wait_human_click_gap()
-        if control_check:
-            self.handle_control_check(control_name)
-        x, y = ensure_int(x, y)
-        click_ms = self._wait_unique_click_interval()
-        self._log_click_at(x, y, control_name, click_ms)
-        self._record_click_interval(click_ms)
+        x, y = self._begin_click_gesture(x, y, control_name, control_check=control_check)
         method = self.click_methods.get(
-            self.config.script.device.control_method,
+            control_method or self.config.script.device.control_method,
             self.click_adb
         )
         try:
@@ -216,18 +228,17 @@ class Control(Minitouch, Adb, Scrcpy, Window):
         :param duration: 单位是s
         :return:
         """
-        self.handle_control_check(control_name)
-        x, y = ensure_int(x, y)
         if duration is None:
             duration = 0.8
         duration = ensure_time(duration)
-        logger.info(
-            'Click %s @ %s %s' % (point2str(x, y), control_name, duration)
-        )
+        x, y = self._begin_click_gesture(x, y, control_name, duration=duration)
         method = self.long_click_methods.get(
             self.config.script.device.control_method,
             self.long_click_adb)
-        method(x, y, duration)
+        try:
+            method(x, y, duration)
+        finally:
+            self._schedule_human_click_gap()
 
     def swipe(self, p1, p2, duration=(0.1, 0.2), control_name='SWIPE', distance_check=True):
         self.handle_control_check(control_name)

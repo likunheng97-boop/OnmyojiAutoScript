@@ -4,7 +4,6 @@ from datetime import datetime
 
 from module.base.timer import Timer
 from module.logger import logger
-from module.base.utils import point2str
 from module.exception import RequestHumanTakeover, GameStuckError
 from tasks.base_task import BaseTask
 
@@ -44,13 +43,15 @@ class HyaDevice(BaseTask):
         return self.device.image
 
     def fast_click(self, x: int, y: int, control_method: ControlMethod = ControlMethod.WINDOW_MESSAGE) -> None:
-        logger.info(
-            'Click %s @ %s' % (point2str(x, y), 'Click')
+        """保留历史方法名，但所有点击都改走 Control.click 的统一节奏与间隔门禁。"""
+        method = 'minitouch' if control_method == ControlMethod.MINITOUCH else 'window_message'
+        self.device.click(
+            x=x,
+            y=y,
+            control_check=False,
+            control_name='Click',
+            control_method=method,
         )
-        if control_method == ControlMethod.MINITOUCH:
-            self.device.click_minitouch(x=x, y=y)
-        else:
-            self.device.click_window_message(x=x, y=y, fast=True)
 
     def set_fast_screenshot_interval(self, interval: float):
         """
